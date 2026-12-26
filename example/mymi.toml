@@ -1,0 +1,22 @@
+title = "artykiwi"
+description = "notes about python, discord bots and bits"
+url = "http://localhost:8000"
+author = "artykiwi"
+theme = "ascii"
+
+tagline = "((1U << ((5 * 7) - 4)) | (1U << ((6 * 5) - 5)))"
+intro = "I write Python. Right now I'm building Phobos, an async framework for Discord bots."
+avatar = "avatar.jpg"
+avatar_alt = "artykiwi's picture: a drawing of someone with short blond hair and a green scarf, holding a finger to their lips"
+art = "arty|kiwi"
+
+[[links]]
+title = "phobos on github"
+url = "https://github.com/artyyykiwi/phobos"
+
+[[links]]
+title = "artyyykiwi on github"
+url = "https://github.com/artyyykiwi"
+
+[redirects]
+"/pong" = "/ping"

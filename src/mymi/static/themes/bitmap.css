@@ -2,6 +2,7 @@
   color-scheme: light;
   --font: VT323, ui-monospace, monospace;
   --mono: "Fira Code", ui-monospace, monospace;
+  --letter: 0.61;
   --page: #E4DFFF;
   --text: #1A1446;
   --quiet: #1A1446;

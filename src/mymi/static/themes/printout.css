@@ -2,6 +2,7 @@
   color-scheme: light;
   --font: "Courier Prime", ui-monospace, monospace;
   --mono: "Fira Code", ui-monospace, monospace;
+  --letter: 0.61;
   --page: #F8FBF5;
   --text: #22312B;
   --quiet: #4C5C53;

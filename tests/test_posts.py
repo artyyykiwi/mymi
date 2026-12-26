@@ -7,10 +7,12 @@ import textwrap
 import pytest
 
 from mymi import colours
+from mymi import diagrams
 from mymi import latex
 from mymi import markdown
 from mymi import models
 from mymi import posts
+from mymi import site
 
 NOW = dt.datetime(2026, 12, 26, 12, tzinfo=dt.UTC)
 HEADER = "---\ntitle: a\ndate: 2026-12-25\n---\n"
@@ -21,7 +23,7 @@ def read(root: pathlib.Path, *, raw_html: bool = False) -> posts.Library:
         parser = markdown.Markdown(
             raw_html=raw_html,
             code=colours.draw,
-            drawings={},
+            drawings=diagrams.KINDS,
             formula=formulas.draw,
         )
         return posts.read(
@@ -553,3 +555,21 @@ def test_feed_readers_get_formulas_without_styles(
     assert "<math" in feed
     assert "katex-html" not in feed
     assert "style=" not in feed
+
+
+def test_a_diagram_with_a_mistake_shows_its_source(
+    tmp_path: pathlib.Path,
+) -> None:
+    body = "One.\n\n```mermaid\ngraph LR\n  a[x --> b\n```"
+    write(tmp_path, "a.md", HEADER + body)
+    assert problems(tmp_path) == [
+        "posts/a.md:9: error: this [ is never closed"
+    ]
+    post = read(tmp_path).visible(NOW)[0]
+    assert '<div class="mistake">' in post.document.html
+    assert "a[x --&gt; b" in post.document.html
+
+
+def test_the_example_blog_has_no_mistakes() -> None:
+    root = pathlib.Path(__file__).parents[1] / "example"
+    assert site.read(root, {}).library.problems == ()

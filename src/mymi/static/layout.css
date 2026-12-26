@@ -268,6 +268,10 @@ a.topic:not(:hover) {
   margin-block: 0 24px;
 }
 
+.text figure {
+  margin-inline: 0;
+}
+
 .text li > ul,
 .text li > ol {
   margin-bottom: 0;
@@ -333,6 +337,88 @@ pre {
 .code pre {
   padding: 16px 20px;
   border: 1px solid var(--line);
+}
+
+/* Drawings made of characters. They shrink until they fit. */
+
+.drawing {
+  container-type: inline-size;
+}
+
+.drawing pre {
+  font-family: var(--mono);
+  font-size: clamp(6px, 100cqi / (var(--columns, 1) * var(--letter)), 1em);
+  font-variant-ligatures: none;
+  line-height: 1.25;
+}
+
+.drawing .narrow {
+  display: none;
+}
+
+@container (max-width: 480px) {
+  .drawing .wide {
+    display: none;
+  }
+
+  .drawing .narrow {
+    display: block;
+  }
+}
+
+/* Every frame is in the same place, so the page doesn't jump. */
+.frames {
+  display: grid;
+}
+
+.frames pre {
+  grid-area: 1 / 1;
+}
+
+.frames pre[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.drawing :is(.box, .edge, .arrow, .words, .group) {
+  color: var(--box);
+}
+
+.drawing .edge {
+  color: var(--edge);
+}
+
+.drawing .arrow {
+  color: var(--arrow);
+}
+
+.drawing .words {
+  color: var(--edge-words);
+}
+
+.drawing .group {
+  color: var(--quiet);
+}
+
+.drawing mark {
+  background: var(--active);
+  color: var(--active-text);
+}
+
+.drawing figcaption {
+  margin-top: 8px;
+  color: var(--quiet);
+}
+
+summary {
+  width: fit-content;
+  margin-top: 8px;
+  color: var(--quiet);
+  cursor: pointer;
+}
+
+details pre {
+  margin-top: 8px;
 }
 
 .mistake {

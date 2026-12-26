@@ -11,6 +11,7 @@ import urllib.parse
 import jinja2
 
 from mymi import colours
+from mymi import diagrams
 from mymi import errors
 from mymi import latex
 from mymi import markdown
@@ -180,7 +181,7 @@ def read(
         reader = markdown.Markdown(
             raw_html=config.raw_html,
             code=colours.draw,
-            drawings={},
+            drawings=diagrams.KINDS,
             formula=formulas.draw,
         )
         library = posts.read(

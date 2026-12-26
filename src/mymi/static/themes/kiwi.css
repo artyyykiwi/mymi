@@ -2,6 +2,7 @@
   color-scheme: dark;
   --font: "M PLUS 1 Code", ui-monospace, monospace;
   --mono: "Fira Code", ui-monospace, monospace;
+  --letter: 0.61;
   --page: #13263A;
   --text: #EEE9DA;
   --quiet: #9FB4BD;
