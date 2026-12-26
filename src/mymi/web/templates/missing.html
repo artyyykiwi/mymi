@@ -1,10 +1,17 @@
 {% extends "base.html" %}
+{% from "letters.html" import big %}
 
 {% block title %}no page here - {{ config.title }}{% endblock %}
 
 {% block main %}
-<section class="band">
+{% set art = draw_letters("404", "there is no page at " ~ path) if theme.letters %}
+<section class="missing band">
+  {% if art %}
+  <h1 class="unseen">404</h1>
+  {{ big(art, glitch=true) }}
+  {% else %}
   <h1 class="number">404</h1>
+  {% endif %}
   <p>there is no page at {{ path }}</p>
   {% if close %}
   <p>did you mean <a href="{{ close.address }}">{{ close.header.title }}</a>?</p>

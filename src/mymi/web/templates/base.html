@@ -8,11 +8,14 @@
   {# No icon yet. Without this line, browsers ask for one and get a 404. #}
   <link rel="icon" href="data:,">
   {% block formulas %}{% endblock %}
+  <link rel="stylesheet" href="/static/fonts/fira-code.css">
   <link rel="stylesheet" href="/static/layout.css">
   <link rel="stylesheet" href="/static/themes/{{ config.theme }}.css">
   {% if config.custom_css %}
   <link rel="stylesheet" href="/files/{{ config.custom_css | urlencode }}">
   {% endif %}
+  <script src="/static/mymi.js" defer></script>
+  <script src="/static/vendor/alpine-csp-3.17.6.min.js" defer></script>
   {% if preview %}
   <script src="/static/dev.js" data-version="{{ preview.version }}" defer></script>
   {% endif %}
@@ -34,6 +37,7 @@
     {% endblock %}
     <nav aria-label="blog">
       <a href="/#posts">posts</a>
+      <button type="button" x-data="pause" x-bind="button" hidden>pause motion</button>
     </nav>
   </header>
   <main id="main_">

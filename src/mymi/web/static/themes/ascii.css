@@ -2,7 +2,7 @@
   color-scheme: dark;
   --font: "Fira Code", ui-monospace, monospace;
   --mono: "Fira Code", ui-monospace, monospace;
-  --letter: 0.61;
+  --letter: 0.602;
   --page: #090403;
   --text: #F6F3EB;
   --quiet: #807C78;
@@ -28,4 +28,50 @@
   --edge: #807C78;
   --arrow: #54DE96;
   --edge-words: #E28CD4;
+  --behind: rgb(38 172 108 / 34%);
+  --mistake-behind: rgb(226 58 84 / 22%);
+  --card-text: #14100E;
+  --card-behind: rgb(20 16 14 / 20%);
+}
+
+body {
+  font-weight: 450;
+}
+
+/* Dates look like a line of a boot log: [ 2026.12.26] phobos: */
+
+.date::before {
+  content: "[ ";
+}
+
+.date::after {
+  content: "]";
+}
+
+.topic::after {
+  content: ":";
+}
+
+.card-mustard {
+  --card: #E2B842;
+}
+
+.card-sage {
+  --card: #7AB28A;
+}
+
+.card-rose {
+  --card: #E29EB0;
+}
+
+.card-lavender {
+  --card: #AEA4DE;
+}
+
+.card-clay {
+  --card: #DE8652;
+}
+
+.card-bone {
+  --card: #ECE7DC;
 }

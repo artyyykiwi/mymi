@@ -39,6 +39,33 @@ img {
   padding-inline: max(20px, calc(50% - 570px));
 }
 
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+button {
+  padding: 8px 18px;
+  border: 2px solid currentColor;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+[hidden] {
+  display: none;
+}
+
 .skip {
   position: absolute;
   left: 20px;
@@ -66,8 +93,83 @@ img {
   gap: 26px;
 }
 
+.top button {
+  padding: 0;
+  border: 0;
+  color: var(--quiet);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.top button:hover {
+  color: var(--link-hover);
+}
+
 .tagline {
   color: var(--quiet);
+}
+
+/* Big letters. The type follows the width, so no line ever breaks. */
+
+.title {
+  margin-block: 56px 48px;
+}
+
+.art {
+  container-type: inline-size;
+}
+
+.letters {
+  position: relative;
+}
+
+.letters pre {
+  font: 600 min(100cqi / (var(--columns) * var(--letter)), var(--art-size, 14.6px))/1.2 var(--mono);
+  font-variant-ligatures: none;
+  overflow: hidden;
+}
+
+/* The letters are in front of the soft colour. */
+.letters pre:last-child {
+  position: relative;
+}
+
+.letters .solid {
+  position: absolute;
+  inset: 0;
+}
+
+.letters i {
+  background: var(--behind);
+}
+
+.letters.narrow {
+  display: none;
+}
+
+@container (max-width: 560px) {
+  .letters.wide {
+    display: none;
+  }
+
+  .letters.narrow {
+    display: block;
+  }
+}
+
+.missing {
+  padding-block: 56px 64px;
+}
+
+.missing .art {
+  --behind: var(--mistake-behind);
+  margin-bottom: 40px;
+  color: var(--mistake);
+}
+
+.missing p {
+  margin: 0 0 16px;
 }
 
 h1 {
@@ -193,6 +295,57 @@ a.topic:not(:hover) {
   margin: 0;
 }
 
+/* Cards */
+
+.card {
+  --art-size: 9.2px;
+  --behind: var(--card-behind);
+  padding-block: 64px;
+  background: var(--card);
+  color: var(--card-text);
+}
+
+.card .art {
+  margin-bottom: 40px;
+}
+
+.card :is(a, .date, .topic, .state, summary, figcaption) {
+  color: inherit;
+}
+
+.card :focus-visible {
+  outline-color: currentColor;
+}
+
+.card h2 {
+  margin: 4px 0;
+  font-size: 1.375em;
+  line-height: 1.4;
+}
+
+.card h2 a {
+  text-decoration: none;
+}
+
+.card h2 a:hover {
+  text-decoration: underline;
+}
+
+.card p {
+  margin: 0;
+}
+
+.halves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 60px;
+  align-items: center;
+}
+
+.halves details {
+  display: none;
+}
+
 .more {
   display: flex;
   gap: 26px;
@@ -237,6 +390,11 @@ a.topic:not(:hover) {
 
 .text > :first-child {
   margin-top: 0;
+}
+
+.rest {
+  grid-column: 2;
+  padding-top: 56px;
 }
 
 .text h2,
@@ -315,7 +473,16 @@ a.topic:not(:hover) {
 .code figcaption {
   display: flex;
   justify-content: space-between;
+  margin-bottom: 4px;
   color: var(--quiet);
+}
+
+.code button {
+  padding: 0;
+  border: 0;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
 pre,
@@ -405,16 +572,71 @@ pre {
   color: var(--active-text);
 }
 
+.drawing {
+  margin: 0;
+}
+
 .drawing figcaption {
-  margin-top: 8px;
   color: var(--quiet);
+}
+
+/* The button and the caption are below the drawing, next to each other. */
+.drawing[x-data] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  align-items: center;
+}
+
+.drawing .frames {
+  flex-basis: 100%;
+}
+
+.drawing button {
+  order: 1;
+  font-weight: 600;
+}
+
+.drawing figcaption {
+  order: 2;
+  flex: 1 1 200px;
+}
+
+.card .drawing :is(span, .edge) {
+  color: inherit;
+}
+
+.card .drawing pre {
+  font-weight: 600;
+}
+
+/* In a post, the drawing of a card has the whole page for itself, and the
+   button is next to it. */
+.card > .drawing {
+  --size: 1.375em;
+  column-gap: 60px;
+}
+
+.card > .drawing pre {
+  font-size: clamp(6px, 100cqi / (var(--columns, 1) * var(--letter)), var(--size));
+}
+
+.card > .drawing .frames {
+  flex-basis: min(100%, var(--columns) * var(--letter) * var(--size));
 }
 
 summary {
   width: fit-content;
-  margin-top: 8px;
-  color: var(--quiet);
+  margin-top: 16px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
   cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
 }
 
 details pre {
@@ -518,7 +740,8 @@ hr {
 
 @media (max-width: 760px) {
   .about,
-  .columns {
+  .columns,
+  .halves {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
@@ -535,7 +758,12 @@ hr {
     column-gap: 10px;
   }
 
-  .end {
+  .end,
+  .rest {
     grid-column: 1;
+  }
+
+  .card {
+    padding-block: 40px;
   }
 }

@@ -1,0 +1,13 @@
+{# Big letters. Screen readers get the title as normal text instead. #}
+{% macro big(art, glitch=false) %}
+<div class="art" aria-hidden="true">
+  {% for kind, drawing in (("wide", art.wide), ("narrow", art.narrow)) %}
+  {% if loop.first or art.narrow != art.wide %}
+  <div class="letters{% if art.narrow != art.wide %} {{ kind }}{% endif %}" style="--columns: {{ drawing.columns }}" x-data="letters" data-motion="{{ theme.letters }}" data-words="{{ art.words }}" data-shape="{{ drawing.shape }}"{% if glitch %} data-glitch{% endif %}>
+    <pre class="solid">{{ drawing.solid | solid }}</pre>
+    <pre>{{ drawing.text }}</pre>
+  </div>
+  {% endif %}
+  {% endfor %}
+</div>
+{% endmacro %}

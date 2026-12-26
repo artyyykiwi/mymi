@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "letters.html" import big %}
 {% from "listing.html" import entries, topics as topic_links %}
 
 {% block head %}
@@ -12,7 +13,13 @@
 {% endblock %}
 
 {% block main %}
+{% set art = draw_letters(config.art or config.title, config.title) if theme.letters %}
+{% if art %}
+<h1 class="unseen">{{ config.title }}</h1>
+<div class="title band">{{ big(art) }}</div>
+{% else %}
 <h1 class="name band">{{ config.title }}</h1>
+{% endif %}
 {% if config.avatar or config.intro or config.links %}
 <section class="about band">
   {% if config.avatar %}

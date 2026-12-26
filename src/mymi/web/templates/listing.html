@@ -1,3 +1,5 @@
+{% from "letters.html" import big %}
+
 {% macro log(post) %}
 <time class="date" datetime="{{ post.header.date.isoformat() }}">{{ post.header.date | day }}</time>
 {% if post.header.tags %}
@@ -16,17 +18,36 @@
 {% endif %}
 {% endmacro %}
 
+{% macro words(post) %}
+{{ log(post) }}
+<h2>
+  <a href="{{ post.address }}">{{ post.header.title }}</a>
+  {% if post | state %}<span class="state">{{ post | state }}</span>{% endif +%}
+</h2>
+<p>{{ post.summary }}</p>
+{% endmacro %}
+
 {% macro entries(listing) %}
+{% set cards = namespace(count=0) %}
 <ol class="posts">
   {% for post in listing.posts %}
-  <li class="entry band">
-    {{ log(post) }}
-    <h2>
-      <a href="{{ post.address }}">{{ post.header.title }}</a>
-      {% if post | state %}<span class="state">{{ post | state }}</span>{% endif +%}
-    </h2>
-    <p>{{ post.summary }}</p>
+  {% if post.header.card and theme.cards %}
+  {% set cards.count = cards.count + 1 %}
+  {% set art = draw_letters(post.header.art, post.document.text) if theme.letters %}
+  <li class="card band card-{{ post.header.card }} {{ "first" if cards.count is odd else "second" }}">
+    {% if art %}{{ big(art) }}{% endif +%}
+    <div class="halves">
+      <div>
+        {{ words(post) }}
+      </div>
+      {{ post.document.drawing | safe }}
+    </div>
   </li>
+  {% else %}
+  <li class="entry band">
+    {{ words(post) }}
+  </li>
+  {% endif %}
   {% endfor %}
 </ol>
 {% if listing.newer or listing.older %}

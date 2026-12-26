@@ -41,7 +41,7 @@ def three(blog: pathlib.Path) -> pathlib.Path:
     write(
         blog,
         "secret",
-        "title: a secret\ndate: 2026-12-24\ndraft: true\ntags: [hidden]",
+        "title: a secret\ndate: 2026-12-24\ndraft: true\ntags: [attic]",
     )
     write(blog, "later", "title: a later one\ndate: 2026-12-26 21:00")
     return blog
@@ -164,11 +164,11 @@ def test_drafts_and_scheduled_posts_stay_hidden(three: pathlib.Path) -> None:
         assert client.get("/live").status_code == 200
         assert client.get("/secret").status_code == 404
         assert client.get("/later").status_code == 404
-        assert client.get("/tags/hidden").status_code == 404
+        assert client.get("/tags/attic").status_code == 404
         assert "a secret" not in client.get("/secre").text
     assert "a live one" in home
     assert "secret" not in home
-    assert "hidden" not in home
+    assert "attic" not in home
     assert "later" not in home
 
 
@@ -282,3 +282,60 @@ def test_only_pages_with_a_formula_load_the_styles_for_it(
         assert styles.status_code == 200
         for font in re.findall(r"fonts/[^)]+", styles.text):
             assert client.get(f"/static/katex/{font}").status_code == 200
+
+
+def test_the_ascii_theme_shows_letters_and_cards(blog: pathlib.Path) -> None:
+    drawing = "```ascii\n[[x]]\n```"
+    write(
+        blog,
+        "card",
+        "title: a card\ndate: 2026-12-25\nart: ping\ncard: rose",
+        f"Before.\n\n{drawing}\n\nAfter.",
+    )
+    with open_blog(blog) as client:
+        home = client.get("/").text
+        post = client.get("/card").text
+    # Screen readers get the name, and not the drawing of it.
+    assert '<h1 class="unseen">my blog</h1>' in home
+    assert '<div class="art" aria-hidden="true">' in home
+    for page in (home, post):
+        assert "card-rose first" in page
+        assert "<mark>x</mark>" in page
+    before, band, after = re.split(r'<div class="card.*?>|</figure>', post)
+    assert "<p>Before.</p>" in before
+    assert "<mark>x</mark>" in band
+    assert "<p>After.</p>" in after
+
+
+def test_the_simple_theme_has_neither_letters_nor_cards(
+    blog: pathlib.Path,
+) -> None:
+    (blog / "mymi.toml").write_text('theme = "simple"', "utf-8")
+    header = "title: a card\ndate: 2026-12-25\nart: ping\ncard: rose"
+    write(blog, "card", header, "```ascii\n[[x]]\n```")
+    with open_blog(blog) as client:
+        home = client.get("/").text
+        post = client.get("/card").text
+    assert "<mark>" not in home
+    assert "<mark>x</mark>" in post
+    for page in (home, post):
+        assert 'class="art"' not in page
+        assert "card-rose" not in page
+
+
+def test_art_without_a_letter_is_a_warning(blog: pathlib.Path) -> None:
+    (blog / "mymi.toml").write_text('title = "x"\nart = "caf\u00e9"', "utf-8")
+    write(blog, "a", "title: a\ndate: 2026-12-25\nart: \u0142 \u0144")
+    found = site.read(blog, {})
+    assert [str(problem) for problem in found.problems][::2] == [
+        (
+            "mymi.toml:2: warning: there is no big letter for \u00e9, so "
+            "'art' is not shown"
+        ),
+        (
+            "posts/a.md:4: warning: there is no big letter for \u0142 \u0144, "
+            "so 'art' is not shown"
+        ),
+    ]
+    assert not found.has_errors
+    assert '<h1 class="name band">x</h1>' in (found.home("1") or "")

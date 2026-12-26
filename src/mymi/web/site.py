@@ -9,6 +9,7 @@ from typing import Final
 import urllib.parse
 
 import jinja2
+import markupsafe
 
 from mymi import errors
 from mymi import models
@@ -77,6 +78,7 @@ class Site:
             lstrip_blocks=True,
         )
         self._templates.filters["day"] = self._day
+        self._templates.filters["solid"] = _colour_solid
         self._templates.filters["state"] = self._state
         self._templates.filters["topic"] = _topic
         self._templates.globals["config"] = config
@@ -188,7 +190,7 @@ class Site:
         for post in self._visible():
             for tag in post.header.tags:
                 counts[tag] = counts.get(tag, 0) + 1
-        return sorted(counts, key=lambda tag: -counts[tag])
+        return sorted(counts, key=lambda tag: (-counts[tag], tag))
 
     def _list(
         self, found: Sequence[models.Post], page: str, address: str
@@ -223,6 +225,13 @@ class Site:
         return self._templates.get_template(name).render(
             values, preview=self.preview
         )
+
+
+def _colour_solid(solid: str) -> markupsafe.Markup:
+    """Marks the places that get a soft colour, for the style file."""
+    # There is nothing but spaces, `x` and line breaks in it.
+    marked = re.sub("x+", lambda run: f"<i>{' ' * len(run[0])}</i>", solid)
+    return markupsafe.Markup(marked)  # noqa: S704
 
 
 def _count(number: int, name: str) -> str:
