@@ -421,6 +421,27 @@ details pre {
   margin-top: 8px;
 }
 
+/* While writing: what is wrong, and what visitors can't see yet */
+
+.problems {
+  padding-block: 16px;
+  border-bottom: 1px solid var(--mistake);
+  color: var(--mistake);
+  overflow-wrap: anywhere;
+}
+
+.problems ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.state {
+  color: var(--quiet);
+  font-size: 1rem;
+  font-weight: normal;
+}
+
 .mistake {
   margin-bottom: 24px;
   padding: 16px 20px;

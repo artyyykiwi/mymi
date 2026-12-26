@@ -20,6 +20,7 @@ from mymi import posts
 from mymi import settings
 
 _NUMBER: Final = re.compile(r"[0-9]{1,6}")
+_THIS_COMPUTER: Final = ("localhost", "127.0.0.1", "::1")
 _TEMPLATES: Final = pathlib.Path(__file__).parent / "templates"
 
 
@@ -31,6 +32,15 @@ class Listing:
     newer: str | None
     """The address of newer posts, if there are any."""
     older: str | None
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Preview:
+    """What pages show in addition while somebody is writing."""
+
+    version: str
+    """Another one after every change. Open pages compare it."""
+    problems: tuple[str, ...]
 
 
 class Site:
@@ -55,6 +65,7 @@ class Site:
         self.config = config
         self.library = library
         self.clock = clock
+        self.preview: Preview | None = None
         self._templates = jinja2.Environment(
             loader=jinja2.FileSystemLoader([root / "templates", _TEMPLATES]),
             autoescape=True,
@@ -63,8 +74,46 @@ class Site:
             lstrip_blocks=True,
         )
         self._templates.filters["day"] = self._day
+        self._templates.filters["state"] = self._state
         self._templates.filters["topic"] = _topic
         self._templates.globals["config"] = config
+
+    @property
+    def problems(self) -> tuple[models.Problem, ...]:
+        """All mistakes in the posts, and what visitors would notice."""
+        host = urllib.parse.urlsplit(self.config.url).hostname
+        if self.preview or host not in _THIS_COMPUTER:
+            return self.library.problems
+        problem = models.Problem(
+            settings.FILE_NAME,
+            settings.find_line(self.root, "url"),
+            "warning",
+            f"'url' is still {self.config.url}. The feed and shared links "
+            "need the real address",
+        )
+        return (problem, *self.library.problems)
+
+    @property
+    def has_errors(self) -> bool:
+        """Whether something has to be fixed before visitors come."""
+        return any(problem.kind == "error" for problem in self.problems)
+
+    def report(self) -> str:
+        """Returns all mistakes and a line with numbers, as text."""
+        live, drafts, scheduled = self.library.count(self.clock())
+        kinds = [problem.kind for problem in self.problems]
+        found = _count(kinds.count("error"), "error")
+        if warnings := kinds.count("warning"):
+            found += f", {_count(warnings, 'warning')}"
+        return "\n".join(
+            [
+                *map(str, self.problems),
+                (
+                    f"{live} live, {_count(drafts, 'draft')}, "
+                    f"{scheduled} scheduled. {found}."
+                ),
+            ]
+        )
 
     def home(self, page: str) -> str | None:
         """Returns a page of the newest posts, or nothing.
@@ -149,8 +198,20 @@ class Site:
         """Writes a date like the pages do, in the time of the blog."""
         return f"{date.astimezone(self.config.timezone):%Y.%m.%d}"
 
+    def _state(self, post: models.Post) -> str:
+        """Says why visitors don't see a post yet, or nothing."""
+        if post.header.draft:
+            return "draft"
+        return "scheduled" if post.header.date > self.clock() else ""
+
     def _render(self, name: str, **values: object) -> str:
-        return self._templates.get_template(name).render(values)
+        return self._templates.get_template(name).render(
+            values, preview=self.preview
+        )
+
+
+def _count(number: int, name: str) -> str:
+    return f"{number} {name}{'' if number == 1 else 's'}"
 
 
 def _topic(tag: str) -> str:

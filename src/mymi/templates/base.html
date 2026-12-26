@@ -13,9 +13,21 @@
   {% if config.custom_css %}
   <link rel="stylesheet" href="/files/{{ config.custom_css | urlencode }}">
   {% endif %}
+  {% if preview %}
+  <script src="/static/dev.js" data-version="{{ preview.version }}" defer></script>
+  {% endif %}
 </head>
 <body>
   <a class="skip" href="#main_">skip to the text</a>
+  {% if preview and preview.problems %}
+  <aside class="problems band" aria-label="mistakes">
+    <ul>
+      {% for problem in preview.problems %}
+      <li>{{ problem }}</li>
+      {% endfor %}
+    </ul>
+  </aside>
+  {% endif %}
   <header class="top band">
     {% block corner %}
     <p class="tagline"><a href="/">{{ config.title }}</a></p>

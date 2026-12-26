@@ -1,5 +1,8 @@
 """The web application: which address shows what."""
 
+import asyncio
+from collections.abc import AsyncIterator, Callable, Sequence
+import contextlib
 import logging
 import os
 import pathlib
@@ -8,10 +11,13 @@ from typing import Annotated, Any, Final
 import litestar
 from litestar import di
 from litestar import exceptions
+from litestar import response
 from litestar import static_files
+from litestar import types
 from litestar.params import FromPath
 from litestar.params import QueryParameter
 
+from mymi import dev
 from mymi import errors
 from mymi import settings
 from mymi import site
@@ -23,6 +29,9 @@ _STATIC: Final = pathlib.Path(__file__).parent / "static"
 _LOGGER: Final = logging.getLogger("mymi")
 
 _Blog = di.NamedDependency[site.Site]
+_Lifespan = Callable[
+    [litestar.Litestar], contextlib.AbstractAsyncContextManager[None]
+]
 _Page = Annotated[str, QueryParameter(name="page")]
 
 
@@ -70,25 +79,52 @@ def create_app(blog: site.Site | None = None) -> litestar.Litestar:
         errors.BlogError: There is a mistake in the blog, or nothing
             says where it is.
     """
-    if blog is None:
-        blog = _read_blog()
+    found = blog or _read_blog()
+    return _create(lambda: found)
+
+
+def create_preview(workshop: dev.Workshop) -> litestar.Litestar:
+    """Makes the application for writing, with pages that reload."""
+
+    @litestar.get("/dev/changes")
+    async def changes() -> response.ServerSentEvent:
+        """Tells an open page when the blog has changed."""
+        return response.ServerSentEvent(workshop.versions())
+
+    @contextlib.asynccontextmanager
+    async def watch(_: litestar.Litestar) -> AsyncIterator[None]:
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(workshop.watch())
+            yield
+            workshop.close()
+
+    return _create(lambda: workshop.blog, [changes], [watch])
+
+
+def _create(
+    get_blog: Callable[[], site.Site],
+    handlers: Sequence[types.ControllerRouterHandler] = (),
+    lifespan: Sequence[_Lifespan] = (),
+) -> litestar.Litestar:
+    """Puts the routes and the error pages together."""
 
     def provide_blog() -> site.Site:
-        return blog
+        return get_blog()
 
     def show_missing(
         request: litestar.Request[Any, Any, Any], _: Exception
     ) -> litestar.Response[str]:
-        return _page(blog.missing(request.url.path), 404)
+        return _page(get_blog().missing(request.url.path), 404)
 
     def show_broken(
         request: litestar.Request[Any, Any, Any], error: Exception
     ) -> litestar.Response[str]:
         if isinstance(error, exceptions.HTTPException):
             # The visitor asked for something odd, and nothing broke.
-            return _page(blog.missing(request.url.path), error.status_code)
+            page = get_blog().missing(request.url.path)
+            return _page(page, error.status_code)
         _LOGGER.error("%s broke", request.url.path, exc_info=error)
-        return _page(blog.broken(), 500)
+        return _page(get_blog().broken(), 500)
 
     return litestar.Litestar(
         route_handlers=[
@@ -97,11 +133,13 @@ def create_app(blog: site.Site | None = None) -> litestar.Litestar:
             post,
             static_files.create_static_files_router("/static", [_STATIC]),
             static_files.create_static_files_router(
-                "/files", [blog.root / settings.STATIC], name="files"
+                "/files", [get_blog().root / settings.STATIC], name="files"
             ),
+            *handlers,
         ],
         dependencies={"blog": di.Provide(provide_blog, sync_to_thread=False)},
         exception_handlers={404: show_missing, Exception: show_broken},
+        lifespan=lifespan,
         openapi_config=None,
     )
 
@@ -113,13 +151,8 @@ def _read_blog() -> site.Site:
             f"{ROOT_VARIABLE} is not set. Set it to the folder of the blog"
         )
     blog = site.read(pathlib.Path(folder), os.environ)
-    mistakes = [
-        str(problem)
-        for problem in blog.library.problems
-        if problem.kind == "error"
-    ]
-    if mistakes:
-        raise errors.BlogError("\n".join(mistakes))
+    if blog.has_errors:
+        raise errors.BlogError(f"the blog has mistakes\n{blog.report()}")
     return blog
 
 

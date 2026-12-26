@@ -21,7 +21,10 @@
   {% for post in listing.posts %}
   <li class="entry band">
     {{ log(post) }}
-    <h2><a href="{{ post.address }}">{{ post.header.title }}</a></h2>
+    <h2>
+      <a href="{{ post.address }}">{{ post.header.title }}</a>
+      {% if post | state %}<span class="state">{{ post | state }}</span>{% endif +%}
+    </h2>
     <p>{{ post.summary }}</p>
   </li>
   {% endfor %}

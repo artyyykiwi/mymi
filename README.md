@@ -5,8 +5,8 @@ post, and your pictures. mymi turns that folder into a website. There is
 no database, and nothing is loaded from other sites.
 
 > [!NOTE]
-> mymi is being built right now. So far it shows posts and topics.
-> Formulas, diagrams and drawings work too. Checking posts is next.
+> mymi is being built right now. Posts, topics, formulas, diagrams and
+> live reload work. The looks of the five themes are next.
 
 ## Start
 
@@ -15,10 +15,19 @@ You need [uv](https://docs.astral.sh/uv/).
 ```
 uv sync
 uv run mymi new my-blog
-uv run mymi serve my-blog
+uv run mymi dev my-blog
 ```
 
-Then open <http://127.0.0.1:8000>.
+Then open <http://127.0.0.1:8000>, and change a file in `my-blog`. The
+page reloads by itself.
+
+| command | what it does |
+| --- | --- |
+| `mymi new FOLDER` | starts a blog |
+| `mymi post "TITLE" --root FOLDER` | starts a post, as a draft |
+| `mymi dev FOLDER` | for writing, with drafts and live reload |
+| `mymi check FOLDER` | looks for mistakes |
+| `mymi serve FOLDER` | for visitors |
 
 ## Pick a theme
 

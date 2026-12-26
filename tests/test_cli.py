@@ -49,11 +49,11 @@ def started(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
 
 @contextlib.contextmanager
 def serving(
-    root: pathlib.Path, *options: str
+    root: pathlib.Path, *options: str, name: str = "serve"
 ) -> Iterator[tuple[subprocess.Popen[bytes], str]]:
-    """Runs `mymi serve` as its own process, until it answers."""
+    """Runs a command as its own process, until it answers."""
     port = free_port()
-    command = [sys.executable, "-m", "mymi", "serve", str(root)]
+    command = [sys.executable, "-m", "mymi", name, str(root)]
     process = subprocess.Popen([*command, "--port", str(port), *options])
     address = f"http://127.0.0.1:{port}/"
     try:
@@ -61,7 +61,7 @@ def serving(
             with contextlib.suppress(httpx.TransportError):
                 httpx.get(address)
                 break
-            assert process.poll() is None, "mymi serve stopped by itself"
+            assert process.poll() is None, f"mymi {name} stopped by itself"
             time.sleep(0.1)
         yield process, address
     finally:
@@ -78,7 +78,7 @@ def test_new_makes_a_blog_that_can_be_read(
     assert files(root) == {"mymi.toml", "posts/hello.md"}
     assert (root / "static").is_dir()
     assert settings.load(root, {}).title == "my blog"
-    assert f"mymi serve {root}" in capsys.readouterr().out
+    assert f"mymi dev {root}" in capsys.readouterr().out
 
 
 def test_new_uses_the_current_folder(
@@ -117,7 +117,7 @@ def test_the_suggested_commands_can_be_copied(
     assert cli.main(["serve", "my blog"]) == 1
     assert capsys.readouterr().err.endswith("mymi new 'my blog'\n")
     assert cli.main(["new", "my blog"]) == 0
-    assert capsys.readouterr().out.endswith("mymi serve 'my blog'\n")
+    assert capsys.readouterr().out.endswith("mymi dev 'my blog'\n")
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may read everything")
@@ -258,3 +258,173 @@ def test_the_program_ends_after_using_latex(blog: pathlib.Path) -> None:
         check=True,
     )
     assert done.stdout == "1\n"
+
+
+HEADER = "---\ntitle: a\ndate: 2026-12-25\n---\n"
+
+
+def test_check_shows_all_mistakes_at_once(
+    blog: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (blog / "posts/a.md").write_text(f"{HEADER}[b](/hallo)\n$\\x$", "utf-8")
+    (blog / "posts/b.md").write_text("---\ntaggs: x\n---\n", "utf-8")
+    with pytest.raises(SystemExit, match="1"):
+        cli.main(["check", str(blog)])
+    assert capsys.readouterr().out.splitlines() == [
+        (
+            "mymi.toml:6: warning: 'url' is still http://localhost:8000. The "
+            "feed and shared links need the real address"
+        ),
+        (
+            "posts/a.md:5: error: this link goes nowhere: /hallo. Did you "
+            "mean '/hello'?"
+        ),
+        (
+            "posts/a.md:6: error: this formula has a mistake: Undefined "
+            "control sequence: \\x"
+        ),
+        (
+            "posts/b.md:1: error: 'date' is missing. Add a line such as "
+            "date: 2026-12-26"
+        ),
+        (
+            "posts/b.md:1: error: 'title' is missing. Add a line such as "
+            "title: ping"
+        ),
+        (
+            "posts/b.md:2: error: there is no setting called 'taggs'. Did you "
+            "mean 'tags'?"
+        ),
+        "2 live, 0 drafts, 0 scheduled. 5 errors, 1 warning.",
+    ]
+
+
+def test_check_counts_posts_and_is_quiet_about_a_real_address(
+    blog: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("MYMI_URL", "https://example.com")
+    draft = HEADER.replace("---\n", "---\ndraft: true\n", 1)
+    (blog / "posts/a.md").write_text(draft, "utf-8")
+    later = HEADER.replace("2026", "2999")
+    (blog / "posts/b.md").write_text(later, "utf-8")
+    assert cli.main(["check", str(blog)]) == 0
+    assert capsys.readouterr().out == (
+        "1 live, 1 draft, 1 scheduled. 0 errors.\n"
+    )
+
+
+@pytest.mark.parametrize("workers", ["1", "2"])
+def test_a_blog_with_mistakes_does_not_start(
+    blog: pathlib.Path,
+    started: dict[str, object],
+    capsys: pytest.CaptureFixture[str],
+    workers: str,
+) -> None:
+    (blog / "posts/a.md").write_text("hi", "utf-8")
+    with pytest.raises(SystemExit, match="1"):
+        cli.main(["serve", str(blog), "--workers", workers])
+    assert not started
+    assert "posts/a.md:1: error: " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("title", "name", "line"),
+    [
+        ("my first bot", "my-first-bot", "title: my first bot"),
+        ("What's new: C++ & _x_!", "whats-new-c-x", None),
+        ("  Crème   brûlée ", "creme-brulee", "title: Crème brûlée"),
+        ("日本語 ガイド", "日本語-ガイド", "title: 日本語 ガイド"),
+        ("2026", "2026", "title: '2026'"),
+    ],
+)
+def test_post_starts_a_draft(
+    blog: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    title: str,
+    name: str,
+    line: str | None,
+) -> None:
+    assert cli.main(["post", title, "--root", str(blog)]) == 0
+    path = blog / f"posts/{name}.md"
+    assert f"your post is in {path}\n" in capsys.readouterr().out
+    assert line is None or line in path.read_text("utf-8").splitlines()
+    assert cli.main(["check", str(blog)]) == 0
+    assert "1 live, 1 draft, 0 scheduled" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("title", "message"),
+    [
+        ("hello!", "there is already a post in "),
+        ("?!", "a title needs at least one letter or digit"),
+        ("Feed", "the blog needs the address /feed itself"),
+    ],
+)
+def test_post_never_overwrites(
+    blog: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    title: str,
+    message: str,
+) -> None:
+    before = files(blog)
+    assert cli.main(["post", title, "--root", str(blog)]) == 1
+    assert message in capsys.readouterr().err
+    assert files(blog) == before
+
+
+def test_post_needs_a_blog(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["post", "x", "--root", str(tmp_path)]) == 1
+    assert "mymi.toml" in capsys.readouterr().err
+    assert not files(tmp_path)
+
+
+def test_dev_follows_every_change(blog: pathlib.Path) -> None:
+    draft = blog / "posts/draft.md"
+    draft.write_text("---\ntitle: d1\ndate: 2026-12-25\ndraft: true\n---\n")
+    timeout = httpx.Timeout(10)
+    with (
+        serving(blog, name="dev") as (process, address),
+        httpx.stream(
+            "GET", f"{address}dev/changes", timeout=timeout
+        ) as changes,
+    ):
+        lines = (line for line in changes.iter_lines() if "data: " in line)
+
+        def show() -> str:
+            version = next(lines).removeprefix("data: ")
+            page = httpx.get(address).text
+            assert f'data-version="{version}"' in page
+            return page
+
+        assert ">d1</a>" in (page := show())
+        assert '<span class="state">draft</span>' in page
+        assert "localhost" not in page
+        # A changed, a new and a deleted post.
+        draft.write_text(draft.read_text().replace("d1", "d2"), "utf-8")
+        assert ">d2</a>" in show()
+        (blog / "posts/new.md").write_text(HEADER + "[x](/no)", "utf-8")
+        assert "posts/new.md:5: error: this link goes" in show()
+        (blog / "posts/new.md").unlink()
+        assert "posts/new.md" not in show()
+        # With broken settings, the pages stay as they were.
+        text = (blog / "mymi.toml").read_text("utf-8")
+        (blog / "mymi.toml").write_text(text + "themme = 1", "utf-8")
+        assert "there is no setting called &#39;themme&#39;" in (
+            page := show()
+        )
+        assert ">d2</a>" in page
+        (blog / "mymi.toml").write_text(text, "utf-8")
+        assert "themme" not in show()
+        # The open page doesn't keep the server from stopping.
+        process.send_signal(signal.SIGINT)
+        assert process.wait(timeout=5) == 0
+
+
+def test_visitors_never_see_what_is_for_writing(blog: pathlib.Path) -> None:
+    with serving(blog) as (_, address):
+        assert "dev.js" not in httpx.get(address).text
+        assert httpx.get(f"{address}dev/changes").status_code == 404

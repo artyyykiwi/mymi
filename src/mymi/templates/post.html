@@ -16,7 +16,10 @@
 {% block main %}
 <article>
   <header class="headline band">
-    <p class="log">{{ log(post) }}</p>
+    <p class="log">
+      {{ log(post) }}
+      {% if post | state %}<span class="state">{{ post | state }}</span>{% endif +%}
+    </p>
     <h1>{{ post.header.title }}</h1>
   </header>
   <div class="columns band">

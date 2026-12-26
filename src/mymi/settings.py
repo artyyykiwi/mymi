@@ -98,6 +98,13 @@ def load(root: pathlib.Path, environ: Mapping[str, str]) -> Settings:
     return settings
 
 
+def find_line(root: pathlib.Path, name: str) -> int:
+    """Returns the line of a setting, or 1 if it isn't there."""
+    text = (root / FILE_NAME).read_text("utf-8")
+    match = re.search(rf"^[ \t]*{re.escape(name)}[ \t]*=", text, re.MULTILINE)
+    return text.count("\n", 0, match.start()) + 1 if match else 1
+
+
 def _parse(root: pathlib.Path) -> dict[str, Any]:
     """Reads the file as plain data."""
     path = root / FILE_NAME

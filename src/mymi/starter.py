@@ -2,9 +2,14 @@
 
 import datetime as dt
 import pathlib
+import re
 from typing import Final
+import unicodedata
+
+import yaml
 
 from mymi import errors
+from mymi import header
 from mymi import settings
 
 _SETTINGS: Final = """\
@@ -52,6 +57,55 @@ def create(root: pathlib.Path) -> None:
         raise errors.BlogError(
             f"there is already a blog in {root}. Choose another folder"
         )
+
+
+def add_post(root: pathlib.Path, title: str, now: dt.datetime) -> str:
+    """Starts a post as a draft, and returns the name of its file.
+
+    Args:
+        root: The folder of the blog.
+        title: The title. The name of the file comes from it.
+        now: The date of the post.
+
+    Raises:
+        errors.BlogError: There is such a post already, or the title
+            can't become an address.
+    """
+    title = " ".join(title.split())
+    name = _slug(title)
+    if not name:
+        raise errors.BlogError("a title needs at least one letter or digit")
+    if name in header.TAKEN:
+        raise errors.BlogError(
+            f"the blog needs the address /{name} itself. Choose another title"
+        )
+    path = root / "posts" / f"{name}.md"
+    # YAML knows when a title needs quotes.
+    line = yaml.safe_dump({"title": title}, allow_unicode=True, width=10**6)
+    try:
+        path.parent.mkdir(exist_ok=True)
+        with path.open("x", encoding="utf-8") as file:
+            file.write(
+                f"---\n{line}date: {now:%Y-%m-%d}\ndraft: true\n---\n\n"
+            )
+    except FileExistsError:
+        raise errors.BlogError(
+            f"there is already a post in {path}. Choose another title"
+        ) from None
+    except OSError as error:
+        raise errors.BlogError(
+            f"can't write {error.filename or path}: {error.strerror}"
+        ) from error
+    return str(path)
+
+
+def _slug(title: str) -> str:
+    """Turns a title into an address, such as `my-first-bot`."""
+    # An accent becomes a sign of its own, and is left out.
+    split = unicodedata.normalize("NFKD", title.casefold())
+    plain = re.sub(r"['\u2019\u0300-\u036f]", "", split)
+    words = re.split(r"[\W_]+", unicodedata.normalize("NFC", plain))
+    return "-".join(filter(None, words))
 
 
 def _fill(root: pathlib.Path) -> None:
