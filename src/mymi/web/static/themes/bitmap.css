@@ -87,3 +87,184 @@
   --card: #1A1446;
   --card-text: #E4DFFF;
 }
+
+/* The pattern: squares of 4px */
+
+body {
+  background:
+    conic-gradient(#CFC7FA 25%, transparent 0 50%, #CFC7FA 0 75%, transparent 0)
+    0 0 / 8px 8px var(--page);
+  font-size: 22px;
+  font-variant-ligatures: none;
+  line-height: 1.45;
+}
+
+h1,
+h2,
+h3 {
+  font-family: "Pixelify Sans", var(--font);
+}
+
+.name {
+  --name-letter: 0.62;
+  --name-size: 170px;
+  margin-bottom: 16px;
+  line-height: 1;
+}
+
+.date::before {
+  content: "[ ";
+}
+
+.date::after {
+  content: "]";
+}
+
+.topic::after {
+  content: ":";
+}
+
+/* The pixels of the text font are smaller than those of the code font. */
+
+pre {
+  font-size: 16px;
+}
+
+:not(pre) > code {
+  font-size: 0.75em;
+}
+
+.drawing {
+  --drawing-size: 16px;
+}
+
+.card > .drawing {
+  --drawing-size: 24px;
+}
+
+/* Every box is a window: a line of 3px, and a hard shadow. */
+
+.scene .art,
+.about,
+.search,
+.entry,
+.card,
+.nothing,
+article > .columns {
+  border: 3px solid var(--text);
+  box-shadow: 8px 8px var(--text);
+}
+
+.scene .art,
+.about,
+.search,
+.entry,
+.nothing,
+article > .columns {
+  background: var(--page);
+}
+
+.about,
+.search,
+.entry,
+.card,
+.nothing,
+article > .columns {
+  margin-inline: max(20px, calc(50% - 570px));
+  padding: 24px;
+}
+
+.scene,
+.entry,
+.card,
+article > .columns {
+  margin-bottom: 36px;
+}
+
+.waves {
+  --columns: 135;
+  font: calc(100cqi / (var(--columns) * var(--letter)))/1.2 var(--mono);
+  overflow: hidden;
+}
+
+@container (max-width: 560px) {
+  .waves {
+    --columns: 60;
+  }
+}
+
+.about {
+  grid-template-columns: 200px 1fr;
+  gap: 28px;
+  margin-bottom: 36px;
+}
+
+.search {
+  margin-block: 36px 24px;
+  padding: 12px 20px;
+  font-size: 1.1em;
+}
+
+.search::after {
+  display: none;
+}
+
+.search:focus-within {
+  outline: 3px solid var(--focus);
+}
+
+.topics a:not([aria-current]) {
+  background: var(--page);
+}
+
+/* A post has a title bar with the date. */
+
+.entry {
+  grid-template:
+    "date topic" auto
+    "title title" auto
+    "summary summary" auto / auto 1fr;
+  column-gap: 10px;
+  padding-top: 0;
+}
+
+.entry::before {
+  content: "";
+  grid-area: 1 / 1 / 2 / -1;
+  margin-inline: -24px;
+  background: var(--text);
+}
+
+.entry :is(.date, .topic) {
+  padding-block: 4px;
+  outline-color: currentColor;
+  color: var(--page);
+}
+
+.entry h2 {
+  margin-top: 16px;
+}
+
+.card {
+  padding-block: 40px;
+}
+
+.second {
+  --active: var(--card-text);
+  --active-text: var(--card);
+  box-shadow: 8px 8px #A99EF0;
+}
+
+.rest {
+  padding-top: 0;
+}
+
+.drawing button {
+  border-width: 3px;
+}
+
+@media (max-width: 760px) {
+  .about {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

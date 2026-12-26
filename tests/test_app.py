@@ -99,7 +99,15 @@ def test_the_page_uses_only_the_chosen_theme(
 ) -> None:
     (blog / "mymi.toml").write_text(f'theme = "{theme}"', "utf-8")
     with open_blog(blog) as client:
-        page = client.get("/?theme=kiwi").text
+        page = client.get("/").text
+        for address in ("/", "/hello", "/search", "/nothing"):
+            usual = client.get(address).text
+            asked = client.get(
+                f"{address}?theme=kiwi",
+                headers={"Cookie": "theme=kiwi", "Theme": "kiwi"},
+            )
+            assert asked.text == usual
+            assert "set-cookie" not in asked.headers
         styles = client.get(f"/static/themes/{theme}.css")
     assert page.count("/static/themes/") == 1
     assert f'href="/static/themes/{theme}.css"' in page
@@ -342,7 +350,7 @@ def test_art_without_a_letter_is_a_warning(blog: pathlib.Path) -> None:
         ),
     ]
     assert not found.has_errors
-    assert '<h1 class="name band">x</h1>' in (found.home("1") or "")
+    assert ">x</h1>" in (found.home("1") or "")
 
 
 ATOM = "{http://www.w3.org/2005/Atom}"

@@ -1,0 +1,20 @@
+{# A kiwi walks through the grass. The script shows one pose at a time. #}
+{% set night = draw_night() %}
+<div class="scene band" aria-hidden="true">
+  <div class="art">
+    <div class="night" x-data="kiwi">
+      {% for stars in night.stars %}
+      <pre class="stars">{{ stars }}</pre>
+      {% endfor %}
+      <pre class="moon">{{ night.moon }}</pre>
+      {% for grass in night.grass %}
+      <pre class="grass"{% if not loop.first %} hidden{% endif %}>{{ grass }}</pre>
+      {% endfor %}
+      <div class="bird">
+        {% for pose in night.poses %}
+        <pre{% if not loop.first %} hidden{% endif %}>{{ pose | safe }}</pre>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>

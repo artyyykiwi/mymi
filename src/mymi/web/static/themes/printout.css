@@ -127,3 +127,65 @@
   --card: transparent;
   --card-text: #22312B;
 }
+
+/* Striped paper, 54px for every stripe */
+
+body {
+  background: repeating-linear-gradient(#F8FBF5 0 54px, #E0EDDC 54px 108px);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+/* The holes at both sides. On phones there is no room for them. */
+
+@media (min-width: 761px) {
+  body {
+    background:
+      radial-gradient(circle at 19px 18px, #C3D3C0 7px, transparent 7.5px)
+        left top / 38px 36px repeat-y,
+      radial-gradient(circle at 19px 18px, #C3D3C0 7px, transparent 7.5px)
+        right top / 38px 36px repeat-y,
+      repeating-linear-gradient(#F8FBF5 0 54px, #E0EDDC 54px 108px);
+  }
+
+  .band {
+    padding-inline: max(56px, calc(50% - 570px));
+  }
+}
+
+.date::before {
+  content: "[ ";
+}
+
+.date::after {
+  content: "]";
+}
+
+.topic::after {
+  content: ":";
+}
+
+.about img,
+.side img {
+  border: 2px solid var(--text);
+  filter: grayscale(1);
+}
+
+.side img {
+  border-width: 1px;
+}
+
+/* Cut lines */
+
+.card {
+  border-block: 2px dashed var(--text);
+}
+
+.card + .card {
+  border-top: 0;
+}
+
+.code pre,
+.mistake {
+  background: var(--page);
+}

@@ -178,6 +178,18 @@ h1 {
   line-height: 1.2;
 }
 
+/* The name of the blog, in themes without big letters. A long name gets
+   smaller, so that it needs fewer lines. */
+.name {
+  margin-block: 56px 24px;
+  font-size: clamp(
+    40px,
+    min(100vw - 60px, 1140px) / (var(--length) * var(--name-letter, 0.6)),
+    var(--name-size, 48px)
+  );
+  line-height: 1.1;
+}
+
 .date {
   color: var(--date);
 }
@@ -577,7 +589,11 @@ pre {
 
 .drawing pre {
   font-family: var(--mono);
-  font-size: clamp(6px, 100cqi / (var(--columns, 1) * var(--letter)), 1em);
+  font-size: clamp(
+    6px,
+    100cqi / (var(--columns, 1) * var(--letter)),
+    var(--drawing-size, 1em)
+  );
   font-variant-ligatures: none;
   line-height: 1.25;
 }
@@ -681,16 +697,12 @@ mark {
 /* In a post, the drawing of a card has the whole page for itself, and the
    button is next to it. */
 .card > .drawing {
-  --size: 1.375em;
+  --drawing-size: 1.375em;
   column-gap: 60px;
 }
 
-.card > .drawing pre {
-  font-size: clamp(6px, 100cqi / (var(--columns, 1) * var(--letter)), var(--size));
-}
-
 .card > .drawing .frames {
-  flex-basis: min(100%, var(--columns) * var(--letter) * var(--size));
+  flex-basis: min(100%, var(--columns) * var(--letter) * var(--drawing-size));
 }
 
 summary {
@@ -829,6 +841,15 @@ hr {
   .end,
   .rest {
     grid-column: 1;
+  }
+
+  th,
+  td {
+    padding-right: 12px;
+  }
+
+  td code {
+    overflow-wrap: anywhere;
   }
 
   .card {

@@ -1,6 +1,7 @@
 """Draws the pictures that people see when somebody shares a link."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
+import contextlib
 import dataclasses
 import io
 import itertools
@@ -49,8 +50,11 @@ class Words:
 class _Pen:
     """Writes with one size and weight, in all alphabets there are."""
 
-    def __init__(self, size: int, weight: int) -> None:
+    def __init__(
+        self, size: int, weight: int, files: Sequence[str] = ()
+    ) -> None:
         self.size = size
+        self._files = (*files, *_FILES)
         self._weight = weight
         self._open: list[ImageFont.FreeTypeFont] = []
         self._found: dict[str, ImageFont.FreeTypeFont | None] = {}
@@ -76,20 +80,25 @@ class _Pen:
 
     def _fonts(self) -> Iterator[ImageFont.FreeTypeFont]:
         # Most titles need only the first file.
-        for index, name in enumerate(_FILES):
+        for index, name in enumerate(self._files):
             if index == len(self._open):
                 font = ImageFont.truetype(_FONTS / name, self.size)
-                font.set_variation_by_axes([self._weight])
+                # A file without axes has only one weight.
+                with contextlib.suppress(OSError):
+                    font.set_variation_by_axes([self._weight])
                 self._open.append(font)
             yield self._open[index]
 
 
-def draw(words: Words, colours: Mapping[str, str]) -> bytes:
+def draw(
+    words: Words, colours: Mapping[str, str], fonts: Sequence[str] = ()
+) -> bytes:
     """Draws a picture for shared links.
 
     Args:
         words: What stands on it. A long title is cut.
         colours: The colours of the theme. See `themes.read_colours`.
+        fonts: Files for the title. Fira Code has what they don't have.
 
     Returns:
         A PNG file with 1200 x 630 pixels.
@@ -109,7 +118,7 @@ def draw(words: Words, colours: Mapping[str, str]) -> bytes:
         _write(canvas, small, place, words.topic, colours["topic"])
         top += 52
     bottom = _SIZE[1] - _MARGIN - small.size
-    pen, lines = _fit(words.title, bottom - 24 - top)
+    pen, lines = _fit(words.title, bottom - 24 - top, fonts)
     for line in lines:
         _write(canvas, pen, (_MARGIN, top), line, colours["text"])
         top += pen.size * 1.25
@@ -156,15 +165,19 @@ def _write(
     """Writes a line, and returns where it ends."""
     left, top = place
     for font, run in pen.split(text):
-        canvas.text((left, top), run, colour, font, features=["-calt"])
+        canvas.text(
+            (left, top), run, colour, font, features=["-calt", "-liga"]
+        )
         left += font.getlength(run)
     return left
 
 
-def _fit(title: str, height: float) -> tuple[_Pen, list[str]]:
+def _fit(
+    title: str, height: float, fonts: Sequence[str]
+) -> tuple[_Pen, list[str]]:
     """Finds the biggest size at which a title fits."""
     for size in (72, 60, 50, 42):
-        pen = _Pen(size, 700)
+        pen = _Pen(size, 700, fonts)
         lines = _wrap(pen, title)
         most = max(1, int(height / (size * 1.25)))
         if len(lines) <= most:

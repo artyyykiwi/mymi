@@ -89,3 +89,83 @@
   --card: transparent;
   --card-text: #1B1B1B;
 }
+
+body {
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+/* One column for everything. */
+
+.band {
+  padding-inline: max(20px, calc(50% - 340px));
+}
+
+.columns,
+.entry {
+  display: block;
+}
+
+.entry .topic {
+  margin-left: 4px;
+}
+
+/* The picture is round and small. */
+
+.about {
+  grid-template-columns: 104px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.about img,
+.side img {
+  border-radius: 50%;
+}
+
+.about .log {
+  display: none;
+}
+
+.intro {
+  font-size: 1.2em;
+}
+
+.topics a {
+  border-radius: 6px;
+}
+
+/* Who wrote it, above the text */
+
+.side {
+  margin-bottom: 40px;
+}
+
+.side img {
+  float: left;
+  width: 56px;
+  margin-right: 16px;
+}
+
+.side nav {
+  clear: both;
+}
+
+.code pre {
+  border-radius: 6px;
+}
+
+button {
+  border-width: 1px;
+  border-radius: 6px;
+}
+
+@media (max-width: 760px) {
+  .about {
+    grid-template-columns: 72px 1fr;
+  }
+
+  .about img {
+    width: 72px;
+  }
+}

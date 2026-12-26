@@ -22,6 +22,7 @@ from mymi.render import diagrams
 from mymi.render import latex
 from mymi.render import letters
 from mymi.render import markdown
+from mymi.render import scenes
 from mymi.web import pictures
 from mymi.web import themes
 
@@ -98,6 +99,8 @@ class Site:
         self._templates.globals["config"] = config
         self._templates.globals["count"] = _count
         self._templates.globals["draw_letters"] = letters.draw
+        self._templates.globals["draw_night"] = scenes.draw_night
+        self._templates.globals["draw_waves"] = scenes.draw_waves
         self._templates.globals["theme"] = self._theme
 
     @property
@@ -220,7 +223,9 @@ class Site:
         else:
             return None
         if name not in self._pictures:
-            self._pictures[name] = pictures.draw(words, self._colours)
+            self._pictures[name] = pictures.draw(
+                words, self._colours, self._theme.fonts
+            )
         return self._pictures[name]
 
     def feed(self) -> str:

@@ -5,8 +5,8 @@ post, and your pictures. mymi turns that folder into a website. There is
 no database, and nothing is loaded from other sites.
 
 > [!NOTE]
-> mymi is being built right now. Writing posts, search, the feed
-> and the `ascii` theme are done. The other four themes are next.
+> mymi is being built right now. Everything on this page works.
+> What a real server needs is next.
 
 ## Start
 
@@ -38,7 +38,7 @@ of them:
 theme = "kiwi"
 ```
 
-The pictures show where this is going. Today a theme sets the colours.
+Visitors can't change it, and only the chosen theme is sent to them.
 
 <table>
   <tr>

@@ -32,6 +32,17 @@ function tick() {
   }
 }
 
+function start(element, step) {
+  forever.set(element, step);
+  watcher.observe(element);
+  Alpine.store("motion").count += 1;
+}
+
+function stop(element) {
+  watcher.unobserve(element);
+  if (forever.delete(element)) Alpine.store("motion").count -= 1;
+}
+
 function recall() {
   // Some browsers forbid storage. Then a pause lasts for one page.
   try {
@@ -112,6 +123,62 @@ for (const problem of ["htmx:responseError", "htmx:sendError"]) {
   });
 }
 
+// The home pages of two themes. All drawings are in the page already.
+
+const FAR = 30; // steps until the kiwi is hungry
+const PECKS = [4, 5, 4, 5, 4, 0]; // the poses of one meal
+
+function walk(night) {
+  const poses = [...night.querySelectorAll(".bird pre")];
+  const [still, windy] = night.querySelectorAll(".grass");
+  const stars = [...night.querySelectorAll(".stars")];
+  const style = getComputedStyle(night);
+  let place = Number(style.getPropertyValue("--place"));
+  let direction = 1;
+  let steps = 0;
+  let meal = 0;
+  let time = 0;
+
+  function show(pose) {
+    const wanted = pose + (direction > 0 ? 0 : poses.length / 2);
+    poses.forEach((pre, index) => { pre.hidden = index !== wanted; });
+  }
+
+  return () => {
+    time += 1;
+    windy.hidden = time % 24 < 16;
+    still.hidden = !windy.hidden;
+    stars.forEach((pre, index) => { pre.hidden = (time + index * 25) % 50 < 4; });
+
+    // Another width after a phone was turned is no problem.
+    const end = Number(style.getPropertyValue("--columns")) - 36;
+    if (meal) {
+      if (time % 5) return;
+      meal -= 1;
+      if (!meal && (place <= 0 || place >= end)) direction = place <= 0 ? 1 : -1;
+      show(PECKS.at(-1 - meal));
+    } else if (time % 2) {
+      place = Math.max(0, Math.min(end, place + direction));
+      steps += 1;
+      night.style.setProperty("--place", place);
+      show(Math.floor(steps / 2) % 4);
+      if (steps % FAR === 0 || place === 0 || place === end) meal = PECKS.length;
+    }
+  };
+}
+
+function roll(pre) {
+  // The lines end where they start, so they can go round and round.
+  const lines = pre.textContent.split("\n");
+  let time = 0;
+  return () => {
+    time += 1;
+    if (time % 2) return;
+    const shift = (time / 2) % lines[0].length;
+    pre.textContent = lines.map((line) => line.slice(shift) + line.slice(0, shift)).join("\n");
+  };
+}
+
 document.addEventListener("alpine:init", () => {
   Alpine.store("motion", {
     paused: recall(),
@@ -145,17 +212,32 @@ document.addEventListener("alpine:init", () => {
     init() {
       const pre = this.$el.lastElementChild;
       if (this.$el.dataset.motion === "flow") {
-        forever.set(this.$el, flow(this.$el.dataset, pre));
-        watcher.observe(this.$el);
-        this.$store.motion.count += 1;
+        start(this.$el, flow(this.$el.dataset, pre));
       } else if (!calm.matches && pre.getBoundingClientRect().top < innerHeight) {
         print(this.$el, pre);
       }
     },
     destroy() {
       playing.delete(this.$el);
-      watcher.unobserve(this.$el);
-      if (forever.delete(this.$el)) this.$store.motion.count -= 1;
+      stop(this.$el);
+    },
+  }));
+
+  Alpine.data("kiwi", () => ({
+    init() {
+      start(this.$el, walk(this.$el));
+    },
+    destroy() {
+      stop(this.$el);
+    },
+  }));
+
+  Alpine.data("waves", () => ({
+    init() {
+      start(this.$el, roll(this.$el));
+    },
+    destroy() {
+      stop(this.$el);
     },
   }));
 

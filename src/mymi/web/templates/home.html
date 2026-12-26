@@ -16,8 +16,9 @@
 <h1 class="unseen">{{ config.title }}</h1>
 <div class="title band">{{ big(art) }}</div>
 {% else %}
-<h1 class="name band">{{ config.title }}</h1>
+<h1 class="name band" style="--length: {{ config.title | length }}">{{ config.title }}</h1>
 {% endif %}
+{% if theme.scene %}{% include theme.scene ~ ".html" %}{% endif +%}
 {% if config.avatar or config.intro or config.links %}
 <section class="about band">
   {% if config.avatar %}
