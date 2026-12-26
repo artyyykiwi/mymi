@@ -6,7 +6,7 @@ no database, and nothing is loaded from other sites.
 
 > [!NOTE]
 > mymi is being built right now. So far it shows posts and topics.
-> Formulas and diagrams are next.
+> Formulas work too. Diagrams are next.
 
 ## Start
 

@@ -7,6 +7,12 @@
   <meta name="description" content="{{ post.summary }}">
 {% endblock %}
 
+{% block formulas %}
+{% if post.document.formulas %}
+  <link rel="stylesheet" href="/static/katex/katex.min.css">
+{% endif %}
+{% endblock %}
+
 {% block main %}
 <article>
   <header class="headline band">

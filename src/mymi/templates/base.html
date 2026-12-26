@@ -7,6 +7,7 @@
   {% block head %}{% endblock %}
   {# No icon yet. Without this line, browsers ask for one and get a 404. #}
   <link rel="icon" href="data:,">
+  {% block formulas %}{% endblock %}
   <link rel="stylesheet" href="/static/layout.css">
   <link rel="stylesheet" href="/static/themes/{{ config.theme }}.css">
   {% if config.custom_css %}

@@ -12,7 +12,9 @@ from markdown_it import renderer
 from markdown_it.rules_core import state_core
 from markdown_it.token import Token
 from markdown_it.utils import OptionsDict
+from mdit_py_plugins import amsmath
 from mdit_py_plugins import deflist
+from mdit_py_plugins import dollarmath
 from mdit_py_plugins import footnote
 from mdit_py_plugins import tasklists
 
@@ -26,11 +28,25 @@ _NOTE: Final = re.compile(
     r"\[!(note|tip|important|warning|caution)\](?:\s+(.*))?", re.IGNORECASE
 )
 _LINKED_HEADINGS: Final = ("h2", "h3")
+_FORMULAS: Final = (
+    "amsmath",
+    "math_block",
+    "math_inline",
+    "math_inline_double",
+)
+"""What the plugins for LaTeX call formulas."""
 
 type _Env = MutableMapping[str, Any]
 
 type Draw = Callable[[fences.Fence], models.Drawing]
 """Turns a code block into HTML. Raises `errors.MistakeError`."""
+
+
+class Typeset(Protocol):
+    """Turns a formula into HTML."""
+
+    def __call__(self, source: str, *, block: bool) -> models.Drawing:
+        """Returns the HTML, or raises `errors.MistakeError`."""
 
 
 class Places(Protocol):
@@ -47,7 +63,12 @@ class Markdown:
     """Reads the Markdown of posts."""
 
     def __init__(
-        self, *, raw_html: bool, code: Draw, drawings: Mapping[str, Draw]
+        self,
+        *,
+        raw_html: bool,
+        code: Draw,
+        drawings: Mapping[str, Draw],
+        formula: Typeset,
     ) -> None:
         """Sets up the parser.
 
@@ -55,9 +76,11 @@ class Markdown:
             raw_html: Whether HTML in a post stays HTML.
             code: Draws code blocks.
             drawings: Draws code blocks in these languages instead.
+            formula: Typesets LaTeX.
         """
         self._code = code
         self._drawings = drawings
+        self._formula = formula
         parser = markdown_it.MarkdownIt(
             "commonmark", {"html": raw_html}, renderer_cls=_Renderer
         )
@@ -65,6 +88,18 @@ class Markdown:
         parser.use(footnote.footnote_plugin, inline=False)
         parser.use(deflist.deflist_plugin)
         parser.use(tasklists.tasklists_plugin)
+        # A formula doesn't start or end with a space, and no digit is
+        # next to it. So "$5 or $10" stays money.
+        parser.use(
+            dollarmath.dollarmath_plugin,
+            allow_labels=False,
+            allow_space=False,
+            allow_digits=False,
+            double_inline=True,
+        )
+        parser.use(amsmath.amsmath_plugin)
+        for name in _FORMULAS:
+            parser.add_render_rule(name, _write_drawing)
         parser.core.ruler.before("inline", "notes", _find_notes)
         self._parser = parser
 
@@ -81,7 +116,13 @@ class Markdown:
         """
         env: dict[str, Any] = {}
         parsed = self._parser.parse(text, env)
-        reader = _Reader(text.splitlines(), places, self._code, self._drawings)
+        reader = _Reader(
+            text.splitlines(),
+            places,
+            self._code,
+            self._drawings,
+            self._formula,
+        )
         reader.read(parsed)
         words = len(" ".join(reader.prose).split())
         render = self._parser.renderer.render
@@ -100,6 +141,7 @@ class Markdown:
                 for line, href in reader.links
             ),
             drawing=reader.drawing,
+            formulas=reader.formulas,
             problems=tuple(
                 (first_line + line, kind, message)
                 for line, kind, message in reader.problems
@@ -119,6 +161,7 @@ class _Reader:
         places: Places,
         code: Draw,
         drawings: Mapping[str, Draw],
+        formula: Typeset,
     ) -> None:
         self.prose: list[str] = []
         self.paragraphs: list[str] = []
@@ -126,17 +169,21 @@ class _Reader:
         self.headings: list[models.Heading] = []
         self.links: list[tuple[int, str]] = []
         self.drawing = ""
+        self.formulas = False
         self.problems: list[tuple[int, Literal["error", "warning"], str]] = []
         self._lines = lines
         self._places = places
         self._draw_code = code
         self._drawings = drawings
+        self._typeset = formula
 
     def read(self, parsed: Sequence[Token]) -> None:
         before = None
         for token in parsed:
             if token.type in {"fence", "code_block"}:
                 self._read_fence(token)
+            elif token.type in _FORMULAS:
+                self._read_formula(token, (token.map or [0])[0])
             elif token.type == "inline":
                 text = self._read_inline(token)
                 self.prose.append(text)
@@ -187,6 +234,19 @@ class _Reader:
             self.problems.append((start, "error", message))
         token.meta["drawing"] = drawing
 
+    def _read_formula(self, token: Token, line: int) -> None:
+        source = token.content
+        try:
+            drawing = self._typeset(source, block=token.type != "math_inline")
+            self.formulas = True
+        except errors.MistakeError as error:
+            self.problems.append((line + error.line, "error", str(error)))
+            text = f"<code>{html.escape(source)}</code>"
+            drawing = models.Drawing(
+                html=f'<span class="mistake">{text}</span>', feed=text
+            )
+        token.meta["drawing"] = drawing
+
     def _read_inline(self, token: Token) -> str:
         """Finds links and pictures, and returns the words."""
         words = []
@@ -208,6 +268,11 @@ class _Reader:
                 child.attrs["src"] = self._resolve(
                     self._places.picture, target, line
                 )
+            elif child.type in _FORMULAS:
+                first = child.content.strip().partition("\n")[0]
+                line = self._find_line(first, line, end)
+                self._read_formula(child, line)
+                words.append(child.content)
             elif child.type in {"text", "code_inline"}:
                 words.append(child.content)
         return "".join(words)
@@ -244,11 +309,10 @@ class _Renderer(renderer.RendererHTML):
         self,
         tokens: Sequence[Token],
         idx: int,
-        options: OptionsDict,  # noqa: ARG002 - the parser gives it.
+        options: OptionsDict,
         env: _Env,
     ) -> str:
-        drawing: models.Drawing = tokens[idx].meta["drawing"]
-        return drawing.feed if "address" in env else drawing.html
+        return _write_drawing(self, tokens, idx, options, env)
 
     def code_block(
         self,
@@ -257,7 +321,7 @@ class _Renderer(renderer.RendererHTML):
         options: OptionsDict,
         env: _Env,
     ) -> str:
-        return self.fence(tokens, idx, options, env)
+        return _write_drawing(self, tokens, idx, options, env)
 
     def link_open(
         self, tokens: Sequence[Token], idx: int, _: OptionsDict, env: _Env
@@ -308,6 +372,18 @@ class _Renderer(renderer.RendererHTML):
 
     def note_close(self, *_: object) -> str:
         return "</aside>\n"
+
+
+def _write_drawing(
+    _renderer: object,
+    tokens: Sequence[Token],
+    idx: int,
+    _options: OptionsDict,
+    env: _Env,
+) -> str:
+    """Writes what `_Reader` made of a code block or a formula."""
+    drawing: models.Drawing = tokens[idx].meta["drawing"]
+    return drawing.feed if "address" in env else drawing.html
 
 
 def _expand(address: str, env: _Env) -> str:

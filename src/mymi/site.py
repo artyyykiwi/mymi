@@ -12,6 +12,7 @@ import jinja2
 
 from mymi import colours
 from mymi import errors
+from mymi import latex
 from mymi import markdown
 from mymi import models
 from mymi import posts
@@ -175,16 +176,20 @@ def read(
         errors.BlogError: There is a mistake in the settings.
     """
     config = settings.load(root, environ)
-    reader = markdown.Markdown(
-        raw_html=config.raw_html, code=colours.draw, drawings={}
-    )
-    library = posts.read(
-        root,
-        site=config.url,
-        timezone=config.timezone,
-        redirects=config.redirects,
-        render=reader.read,
-        now=dt.datetime.now(dt.UTC),
-        everything=everything,
-    )
+    with latex.Latex() as formulas:
+        reader = markdown.Markdown(
+            raw_html=config.raw_html,
+            code=colours.draw,
+            drawings={},
+            formula=formulas.draw,
+        )
+        library = posts.read(
+            root,
+            site=config.url,
+            timezone=config.timezone,
+            redirects=config.redirects,
+            render=reader.read,
+            now=dt.datetime.now(dt.UTC),
+            everything=everything,
+        )
     return Site(root, config, library)

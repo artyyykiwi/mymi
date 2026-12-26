@@ -240,3 +240,21 @@ def test_a_wrong_host_is_explained(
     assert cli.main(["serve", str(blog), "--host", host]) == 1
     message = capsys.readouterr().err
     assert message.startswith(f"mymi: there is no address called {host!r}.")
+
+
+def test_the_program_ends_after_using_latex(blog: pathlib.Path) -> None:
+    text = "---\ntitle: a\ndate: 2026-12-25\n---\n$x$"
+    (blog / "posts/maths.md").write_text(text, "utf-8")
+    code = (
+        "import pathlib, sys; from mymi import site;"
+        "blog = site.read(pathlib.Path(sys.argv[1]), {});"
+        "print(blog.post('maths').count('katex-html'))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code, str(blog)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    assert done.stdout == "1\n"

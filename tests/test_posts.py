@@ -7,6 +7,7 @@ import textwrap
 import pytest
 
 from mymi import colours
+from mymi import latex
 from mymi import markdown
 from mymi import models
 from mymi import posts
@@ -16,17 +17,21 @@ HEADER = "---\ntitle: a\ndate: 2026-12-25\n---\n"
 
 
 def read(root: pathlib.Path, *, raw_html: bool = False) -> posts.Library:
-    parser = markdown.Markdown(
-        raw_html=raw_html, code=colours.draw, drawings={}
-    )
-    return posts.read(
-        root,
-        site="https://example.com",
-        timezone=dt.UTC,
-        redirects=["/old"],
-        render=parser.read,
-        now=NOW,
-    )
+    with latex.Latex() as formulas:
+        parser = markdown.Markdown(
+            raw_html=raw_html,
+            code=colours.draw,
+            drawings={},
+            formula=formulas.draw,
+        )
+        return posts.read(
+            root,
+            site="https://example.com",
+            timezone=dt.UTC,
+            redirects=["/old"],
+            render=parser.read,
+            now=NOW,
+        )
 
 
 def read_one(
@@ -474,3 +479,77 @@ def test_everything_in_markdown_works(tmp_path: pathlib.Path) -> None:
     ):
         assert part in document.html
     assert 'print("hi")' in document.text
+
+
+def test_formulas_are_typeset_on_the_server(tmp_path: pathlib.Path) -> None:
+    body = textwrap.dedent("""\
+        Inline $e^{i\\pi} + 1 = 0$, and $$x$$ too.
+
+        $$
+        \\int_0^1 x\\,dx
+        $$
+
+        \\begin{align}
+        a &= b \\\\
+        c &= d
+        \\end{align}
+
+        \\begin{align*}
+        a &= b
+        \\end{align*}
+        """)
+    document = read_one(tmp_path, HEADER + body).document
+    assert document.formulas
+    assert document.html.count('class="katex"') == 5
+    assert document.html.count('class="katex-display"') == 4
+    assert "$" not in document.html
+
+
+@pytest.mark.parametrize("name", ["align", "gather", "equation"])
+def test_formulas_have_numbers_unless_they_have_a_star(
+    tmp_path: pathlib.Path, name: str
+) -> None:
+    body = f"\\begin{{{name}}}\na\n\\end{{{name}}}"
+    numbered = read_one(tmp_path, HEADER + body).document.html
+    starred = read_one(tmp_path, HEADER + body.replace("}", "*}")).document
+    assert "eqn-num" in numbered
+    assert "eqn-num" not in starred.html
+
+
+def test_prices_are_not_formulas(tmp_path: pathlib.Path) -> None:
+    text = "It costs $5 or $10, not $ 6 and not US$7."
+    document = read_one(tmp_path, HEADER + text).document
+    assert document.html == f"<p>{text}</p>\n"
+    assert not document.formulas
+
+
+def test_a_broken_formula_is_reported_with_its_line(
+    tmp_path: pathlib.Path,
+) -> None:
+    body = "One\ntwo $\\frac{1}{$\n\n$$\na\n\\foo\n$$\n\n- $\\bar$"
+    write(tmp_path, "a.md", HEADER + body)
+    assert problems(tmp_path) == [
+        (
+            "posts/a.md:6: error: this formula has a mistake: Unexpected end "
+            "of input in a macro argument, expected '}'"
+        ),
+        (
+            "posts/a.md:10: error: this formula has a mistake: Undefined "
+            "control sequence: \\foo"
+        ),
+        (
+            "posts/a.md:13: error: this formula has a mistake: Unexpected end "
+            "of input in a macro argument, expected '}'"
+        ),
+    ]
+    html = read(tmp_path).visible(NOW)[0].document.html
+    assert '<span class="mistake"><code>\\frac{1}{</code></span>' in html
+
+
+def test_feed_readers_get_formulas_without_styles(
+    tmp_path: pathlib.Path,
+) -> None:
+    feed = read_one(tmp_path, HEADER + "$x^2$").document.feed
+    assert "<math" in feed
+    assert "katex-html" not in feed
+    assert "style=" not in feed

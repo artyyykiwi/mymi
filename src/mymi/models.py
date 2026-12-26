@@ -66,6 +66,8 @@ class Document:
     links: tuple[Link, ...]
     drawing: str
     """The first drawing as HTML, or nothing."""
+    formulas: bool
+    """Whether there is a formula, which needs the styles of KaTeX."""
     problems: tuple[tuple[int, Literal["error", "warning"], str], ...]
     """The line, the kind and the text of every mistake."""
 

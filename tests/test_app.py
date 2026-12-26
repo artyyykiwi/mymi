@@ -2,6 +2,7 @@
 
 import datetime as dt
 import pathlib
+import re
 
 import litestar
 from litestar import testing
@@ -267,3 +268,17 @@ def test_another_server_gets_the_mistakes_too(
 def test_a_missing_variable_is_explained() -> None:
     with pytest.raises(errors.BlogError, match="MYMI_ROOT is not set"):
         app.create_app()
+
+
+def test_only_pages_with_a_formula_load_the_styles_for_it(
+    blog: pathlib.Path,
+) -> None:
+    write(blog, "maths", "title: a\ndate: 2026-12-25", "$x$")
+    with open_blog(blog) as client:
+        assert "/static/katex/katex.min.css" in client.get("/maths").text
+        assert "katex" not in client.get("/hello").text
+        assert "katex" not in client.get("/").text
+        styles = client.get("/static/katex/katex.min.css")
+        assert styles.status_code == 200
+        for font in re.findall(r"fonts/[^)]+", styles.text):
+            assert client.get(f"/static/katex/{font}").status_code == 200

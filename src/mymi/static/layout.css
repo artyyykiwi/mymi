@@ -346,6 +346,13 @@ pre {
   overflow-x: auto;
 }
 
+/* Only a formula that is too wide can be scrolled. KaTeX puts 2px of
+   nothing behind those with numbers, and they need room too. */
+.katex-display {
+  overflow: auto hidden;
+  padding: 4px 2px;
+}
+
 table {
   border-collapse: collapse;
 }
