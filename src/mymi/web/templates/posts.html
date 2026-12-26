@@ -1,5 +1,5 @@
 {# The search field, the topics and the posts. All of it works without htmx. #}
-{% from "listing.html" import entries, matches, topics as topic_links %}
+{% from "listing.html" import entries, found, topics as topic_links %}
 <section id="posts">
   <form id="search" class="search band" action="/search" role="search" hx-get="/search" hx-trigger="submit, input changed delay:150ms from:find input" hx-target="#results" hx-select="#results" hx-select-oob="#count:innerHTML" hx-swap="outerHTML" hx-sync="this:replace">
     <label for="query">search:</label>
@@ -15,7 +15,7 @@
     {% if query and not listing.items %}
     <p class="nothing band">nothing found for "{{ query }}". check the spelling, or pick a topic</p>
     {% elif query %}
-    {{ matches(listing) }}
+    {{ found(matches) }}
     {% else %}
     {{ entries(listing) }}
     {% endif %}

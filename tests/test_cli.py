@@ -385,6 +385,7 @@ def test_post_needs_a_blog(
 
 
 def test_dev_follows_every_change(blog: pathlib.Path) -> None:
+    (blog / "static/a.txt").touch()
     draft = blog / "posts/draft.md"
     draft.write_text("---\ntitle: d1\ndate: 2026-12-25\ndraft: true\n---\n")
     timeout = httpx.Timeout(10)
@@ -410,6 +411,9 @@ def test_dev_follows_every_change(blog: pathlib.Path) -> None:
         assert ">d2</a>" in show()
         (blog / "posts/new.md").write_text(HEADER + "[x](/no)", "utf-8")
         assert "posts/new.md:5: error: this link goes" in show()
+        for file in ("files/a.txt", "og/new.png"):
+            answer = httpx.get(address + file)
+            assert answer.headers["cache-control"] == "no-cache"
         (blog / "posts/new.md").unlink()
         assert "posts/new.md" not in show()
         # With broken settings, the pages stay as they were.

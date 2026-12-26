@@ -3,24 +3,14 @@
 from collections.abc import Callable, Iterable, Mapping
 import datetime as dt
 import pathlib
-import posixpath
-from typing import Final
-import urllib.parse
 
 from mymi import errors
 from mymi import models
 from mymi.blog import header
+from mymi.blog import links
 from mymi.blog import search
+from mymi.blog import settings
 from mymi.render import markdown
-
-_PAGES: Final = (
-    "/",
-    "/feed.xml",
-    "/health",
-    "/robots.txt",
-    "/search",
-    "/sitemap.xml",
-)
 
 type Read = Callable[[str, int, str, markdown.Places], models.Document]
 """Turns the text of a post into HTML. See `markdown.Markdown.read`."""
@@ -57,18 +47,22 @@ class Library:
     def visible(self, now: dt.datetime) -> tuple[models.Post, ...]:
         """Returns the posts that may be seen now, newest first.
 
-        This and `search` are the only ways to get posts. So no page can
+        This and `find` are the only ways to get posts. So no page can
         show a draft by accident.
         """
         return tuple(post for post in self._posts if self._shows(post, now))
 
-    def search(self, query: str, now: dt.datetime) -> list[search.Match]:
+    def find(self, query: str, now: dt.datetime) -> list[models.Post]:
         """Finds words in the posts that may be seen now, best first."""
         return [
-            match
-            for match in self._index.find(query)
-            if self._shows(match.post, now)
+            post for post in self._index.find(query) if self._shows(post, now)
         ]
+
+    def mark(
+        self, query: str, posts: Iterable[models.Post]
+    ) -> list[search.Match]:
+        """Marks the words of a search in some of the posts it found."""
+        return self._index.mark(query, posts)
 
     def _shows(self, post: models.Post, now: dt.datetime) -> bool:
         live = not post.header.draft and post.header.date <= now
@@ -84,12 +78,10 @@ class Library:
         return len(self._posts) - drafts - later, drafts, later
 
 
-def read(  # noqa: PLR0913 - everything that a post depends on.
+def read(
     root: pathlib.Path,
+    config: settings.Settings,
     *,
-    site: str,
-    timezone: dt.tzinfo,
-    redirects: Iterable[str],
     render: Read,
     now: dt.datetime,
     everything: bool = False,
@@ -98,14 +90,24 @@ def read(  # noqa: PLR0913 - everything that a post depends on.
 
     Args:
         root: The folder of the blog.
-        site: The address of the blog.
-        timezone: The time zone of dates that don't have one.
-        redirects: Old addresses that still work.
+        config: The settings of the blog. Their links are checked too.
         render: Turns Markdown into HTML.
         now: Links to posts that appear later are warnings.
         everything: Shows drafts and scheduled posts too.
+
+    Raises:
+        errors.BlogError: The folder with the posts can't be read.
     """
     folder = root / "posts"
+    try:
+        # `rglob` would say nothing, and the blog would be empty.
+        next(folder.iterdir(), None)
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        raise errors.BlogError(
+            f"{folder} can't be read: {error.strerror}"
+        ) from error
     problems: list[models.Problem] = []
     parts: dict[str, header.Parts] = {}
     for path in sorted(folder.rglob("*.md")):
@@ -123,15 +125,18 @@ def read(  # noqa: PLR0913 - everything that a post depends on.
                 )
             )
             continue
-        parts[name] = header.split(text, file, path.stem, timezone)
+        parts[name] = header.split(text, file, path.stem, config.timezone)
         problems.extend(parts[name].problems)
     addresses = _collect_addresses(parts, problems)
-    known = _Known(root, parts, addresses, frozenset(redirects))
+    known = links.Known(root, parts, addresses, config.redirects)
     found = []
     for name, part in parts.items():
         slug = part.header.slug if part.header else pathlib.Path(name).stem
         document = render(
-            part.body, part.first_line, f"{site}/{slug}", _Places(known, name)
+            part.body,
+            part.first_line,
+            f"{config.url}/{slug}",
+            links.Places(known, name),
         )
         problems.extend(
             models.Problem(f"posts/{name}", line, kind, text)
@@ -147,7 +152,8 @@ def read(  # noqa: PLR0913 - everything that a post depends on.
                     document=document,
                 )
             )
-    problems.extend(_check_links(found, now))
+    problems.extend(links.check(found, now))
+    problems.extend(links.check_settings(root, config, known, found, now))
     return Library(found, problems, everything=everything)
 
 
@@ -173,152 +179,3 @@ def _collect_addresses(
         else:
             addresses[slug] = name
     return addresses
-
-
-class _Known:
-    """What links can lead to."""
-
-    def __init__(
-        self,
-        root: pathlib.Path,
-        parts: Mapping[str, header.Parts],
-        addresses: Mapping[str, str],
-        redirects: frozenset[str],
-    ) -> None:
-        self.static = root / "static"
-        self.files = {
-            name: part.header.slug if part.header else pathlib.Path(name).stem
-            for name, part in parts.items()
-        }
-        self.suggestions = [*(f"/{slug}" for slug in addresses), *self.files]
-        self.pages = {
-            *_PAGES,
-            *redirects,
-            *(f"/{slug}" for slug in addresses),
-            *(f"/{slug}.md" for slug in addresses),
-            *(f"/og/{slug}.png" for slug in (*addresses, "index")),
-            *(
-                f"/tags/{tag}"
-                for part in parts.values()
-                if part.header and not part.header.draft
-                for tag in part.header.tags
-            ),
-        }
-
-    def has_file(self, name: str) -> bool:
-        """Says whether a file is in `static/`."""
-        try:
-            path = (self.static / name).resolve()
-            return path.is_file() and path.is_relative_to(
-                self.static.resolve()
-            )
-        except (OSError, RuntimeError, ValueError):
-            return False
-
-    def list_files(self) -> list[str]:
-        """Lists the files in `static/`."""
-        return [
-            path.relative_to(self.static).as_posix()
-            for path in self.static.rglob("*")
-            if path.is_file()
-        ]
-
-
-class _Places:
-    """Finds what the links of one post lead to."""
-
-    def __init__(self, known: _Known, name: str) -> None:
-        self._known = known
-        self._folder = posixpath.dirname(name)
-
-    def link(self, target: str) -> str:
-        parts = urllib.parse.urlsplit(target)
-        if parts.scheme or parts.netloc or not parts.path:
-            return urllib.parse.quote(target, safe="/:?#[]@!$&'()*+,;=%~")
-        path = self._find(parts.path)
-        if path is None:
-            close = errors.closest(parts.path, self._known.suggestions)
-            hint = f". Did you mean '{close}'?" if close else ""
-            raise errors.MistakeError(
-                f"this link goes nowhere: {target}{hint}"
-            )
-        return urllib.parse.urlunsplit(
-            ("", "", urllib.parse.quote(path), parts.query, parts.fragment)
-        )
-
-    def _find(self, path: str) -> str | None:
-        """Returns the address of a page or a file, if there is one."""
-        if path.startswith("/files/"):
-            return path if self._known.has_file(path[7:]) else None
-        if path.startswith("/"):
-            return path if path in self._known.pages else None
-        beside = posixpath.normpath(posixpath.join(self._folder, path))
-        if beside in self._known.files:
-            return f"/{self._known.files[beside]}"
-        # The folder of a post is not a part of its address, so a link
-        # may leave it out.
-        name = posixpath.basename(path)
-        for file, slug in self._known.files.items():
-            if posixpath.basename(file) == name:
-                return f"/{slug}"
-        if self._known.has_file(path):
-            return f"/files/{path}"
-        return f"/{path}" if f"/{path}" in self._known.pages else None
-
-    def picture(self, target: str) -> str:
-        parts = urllib.parse.urlsplit(target)
-        if parts.scheme == "http":
-            raise errors.MistakeError(
-                "pictures from other sites need https, or browsers don't "
-                f"show them: {target}"
-            )
-        if parts.scheme or parts.netloc:
-            return urllib.parse.quote(target, safe="/:?#[]@!$&'()*+,;=%~")
-        name = parts.path.removeprefix("/files/")
-        if not self._known.has_file(name):
-            close = errors.closest(name, self._known.list_files())
-            hint = f". Did you mean '{close}'?" if close else ""
-            raise errors.MistakeError(
-                f"there is no picture {name} in static/{hint}"
-            )
-        return f"/files/{urllib.parse.quote(name)}"
-
-
-def _check_links(
-    found: Iterable[models.Post], now: dt.datetime
-) -> list[models.Problem]:
-    """Checks links between posts, once all of them are known."""
-    posts = {urllib.parse.quote(post.address): post for post in found}
-    problems = []
-    for post in posts.values():
-        for link in post.document.links:
-            path, _, fragment = link.href.partition("#")
-            goal = posts.get(path) if path else post
-            if goal is None or link.href.startswith("#fn"):
-                continue
-            ids = [heading.id for heading in goal.document.headings]
-            fragment = urllib.parse.unquote(fragment)
-            kind: str = "error"
-            if goal.header.draft and not post.header.draft:
-                text = f"this link goes to a draft: {goal.file}"
-            elif goal.header.date > max(now, post.header.date):
-                kind = "warning"
-                text = (
-                    f"this link goes nowhere until {goal.file} appears on "
-                    f"{goal.header.date:%Y-%m-%d}"
-                )
-            elif fragment and fragment not in ids:
-                close = errors.closest(fragment, ids)
-                hint = f". Did you mean '#{close}'?" if close else ""
-                text = f"{goal.file} has no part #{fragment}{hint}"
-            else:
-                continue
-            problems.append(
-                models.Problem(
-                    post.file,
-                    link.line,
-                    "error" if kind == "error" else "warning",
-                    text,
-                )
-            )
-    return problems

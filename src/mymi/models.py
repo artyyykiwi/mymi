@@ -67,6 +67,8 @@ class Document:
     minutes: int
     """How long it takes to read."""
     headings: tuple[Heading, ...]
+    anchors: tuple[str, ...]
+    """More parts that links can lead to, from HTML in the post."""
     links: tuple[Link, ...]
     formulas: bool
     """Whether there is a formula, which needs the styles of KaTeX."""

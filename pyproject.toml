@@ -5,7 +5,7 @@ description = "A simple way to create a blog. Write in Markdown, pick a theme."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "src/mymi/**/LICENSE*"]
 authors = [{ name = "artykiwi" }]
 keywords = ["blog", "htmx", "litestar", "markdown", "themes"]
 classifiers = [
@@ -39,6 +39,7 @@ mymi = "mymi.cli:main"
 
 [project.urls]
 Repository = "https://github.com/artyyykiwi/mymi"
+Issues = "https://github.com/artyyykiwi/mymi/issues"
 
 [dependency-groups]
 dev = [

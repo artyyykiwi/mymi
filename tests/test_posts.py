@@ -1,13 +1,18 @@
 """Tests for reading posts and finding mistakes in them."""
 
+import dataclasses
 import datetime as dt
 import pathlib
 import textwrap
+import time
 
 import pytest
 
+from mymi import errors
 from mymi import models
 from mymi.blog import posts
+from mymi.blog import search
+from mymi.blog import settings
 from mymi.render import colours
 from mymi.render import diagrams
 from mymi.render import latex
@@ -19,6 +24,9 @@ HEADER = "---\ntitle: a\ndate: 2026-12-25\n---\n"
 
 
 def read(root: pathlib.Path, *, raw_html: bool = False) -> posts.Library:
+    config = settings.Settings(
+        url="https://example.com", redirects={"/old": "https://example.com"}
+    )
     with latex.Latex() as formulas:
         parser = markdown.Markdown(
             raw_html=raw_html,
@@ -26,14 +34,7 @@ def read(root: pathlib.Path, *, raw_html: bool = False) -> posts.Library:
             drawings=diagrams.KINDS,
             formula=formulas.draw,
         )
-        return posts.read(
-            root,
-            site="https://example.com",
-            timezone=dt.UTC,
-            redirects=["/old"],
-            render=parser.read,
-            now=NOW,
-        )
+        return posts.read(root, config, render=parser.read, now=NOW)
 
 
 def read_one(
@@ -585,3 +586,218 @@ def test_only_real_line_breaks_are_counted(
     )
     (problem,) = site.read(blog, {}).library.problems
     assert (problem.line, problem.text[:14]) == (11, "this link goes")
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://example.com/?q=c%23+x",
+        "https://example.com/a%2Fb%25",
+        "https://example.com/?next=https%3A%2F%2Fx.org%2F%3Fa%3D1%26b%3D2",
+        "https://example.com/caf%E9",
+        "mailto:me@example.com?subject=a%26b",
+        "/tags/c%23",
+        "/files/c%231.png",
+        "#top",
+        "/a.md",
+        "/a?x=1#top",
+    ],
+)
+def test_addresses_stay_as_they_were_written(
+    tmp_path: pathlib.Path, address: str
+) -> None:
+    (tmp_path / "static").mkdir()
+    (tmp_path / "static/c#1.png").touch()
+    header = HEADER.replace("---\n", '---\ntags: ["c#"]\n', 1)
+    post = read_one(tmp_path, f"{header}[x]({address})")
+    assert f'href="{address}"' in post.document.html.replace("&amp;", "&")
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (
+            "one\n[x](https://[your-server)",
+            "6: error: this address can't be read: https://[your-server",
+        ),
+        (
+            "![x](https://a.com[1])",
+            "5: error: this address can't be read: https://a.com[1]",
+        ),
+        (
+            "[x](javascript%3Aalert(1))",
+            "5: error: this link goes nowhere: javascript:alert(1)",
+        ),
+        ("[a](/no)\n[b](/no)", "5: error: this link goes nowhere: /no"),
+        ("[a](/no)\n[b](/no)", "6: error: this link goes nowhere: /no"),
+        ("[x](/b.md)", "5: error: this link goes to a draft: posts/b.md"),
+        ("[x](/og/b.png)", "5: error: this link goes to a draft: posts/b.md"),
+        ("[x](#fnord)", "5: error: posts/a.md has no part #fnord"),
+    ],
+)
+def test_links_that_can_not_work_are_reported(
+    tmp_path: pathlib.Path, text: str, message: str
+) -> None:
+    write(tmp_path, "a.md", HEADER + text)
+    write(
+        tmp_path, "b.md", HEADER.replace("title: a", "title: b\ndraft: true")
+    )
+    assert f"posts/a.md:{message}" in problems(tmp_path)
+
+
+def test_html_can_have_parts_to_link_to(tmp_path: pathlib.Path) -> None:
+    text = '<h2 id="one">x</h2>\n\n<b name=two>x</b> [a](#one) [b](#two)'
+    read_one(tmp_path, HEADER + text, raw_html=True)
+    write(tmp_path, "a.md", HEADER + text)
+    assert len(problems(tmp_path)) == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (
+            "$$\nx^2\n\nafter",
+            (
+                "5: error: this $$ stands alone. A formula is between two of "
+                "them, with an empty line above and below"
+            ),
+        ),
+        (
+            "> \\begin{aling}\n> a &= b\n> \\end{aling}",
+            (
+                "5: error: \\begin{aling} can't start a formula. Did you mean "
+                "'align'?"
+            ),
+        ),
+        (
+            "text\n\n\\begin{align}\na &= b",
+            "7: error: this \\begin{align} has no \\end{align}",
+        ),
+        (
+            "$$\na\n\\href{https://example.com}{x}\n$$",
+            (
+                "7: error: this formula has a mistake: \\href is not possible "
+                "here"
+            ),
+        ),
+        (
+            "$\\includegraphics{x.png}$",
+            (
+                "5: error: this formula has a mistake: \\includegraphics is "
+                "not possible here"
+            ),
+        ),
+        (
+            "$\\href{:x}{y}$",
+            (
+                "5: error: this formula has a mistake: a part of it can't be "
+                "shown"
+            ),
+        ),
+    ],
+)
+def test_latex_never_looks_broken(
+    tmp_path: pathlib.Path, text: str, message: str
+) -> None:
+    write(tmp_path, "a.md", HEADER + text)
+    assert problems(tmp_path) == [f"posts/a.md:{message}"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Bash writes its own number as $$ here.",
+        "`$$` and `\\begin{x}`",
+        "$$\nx\n$$",
+        "$$x$$\n\n$$\ny\n$$",
+        "$\\textcolor{#cc0000}{x}$",
+        "a \\begin{x} b",
+    ],
+)
+def test_text_that_looks_like_latex_is_fine(
+    tmp_path: pathlib.Path, text: str
+) -> None:
+    read_one(tmp_path, HEADER + text)
+
+
+@pytest.mark.parametrize(
+    ("lines", "message"),
+    [
+        ('title: "hello\ndate: 2026-01-01', "2: error: this quote is never"),
+        ("title:hello\ndate: 2026-01-01", "2: error: there is no space after"),
+        (
+            "title: a\ndate:2026-01-01\ncard: sage",
+            "3: error: there is no space after 'date:'",
+        ),
+        (
+            "title: a\ntags: [a, b\ndate: 2026-01-01",
+            "3: error: this bracket is never closed",
+        ),
+        (
+            "title: a\ndate: 2026-01-01\nsummary: 'it's here'",
+            "4: error: this can't be read",
+        ),
+        (
+            "title: a\ndate: 2026-01-01\nsummary: one: two",
+            "4: error: this can't be read: text with a colon in it needs \"q",
+        ),
+    ],
+)
+def test_mistakes_are_reported_where_they_are(
+    tmp_path: pathlib.Path, lines: str, message: str
+) -> None:
+    write(tmp_path, "a.md", f"---\n{lines}\n---\nx")
+    assert problems(tmp_path)[0].startswith(f"posts/a.md:{message}")
+
+
+def test_a_summary_needs_no_spaces(tmp_path: pathlib.Path) -> None:
+    for text in ("これは日本語です。" * 40, "你好 " + "很长" * 200):
+        summary = read_one(tmp_path, HEADER + text).summary
+        assert summary == text[:159] + "…"
+    summary = read_one(tmp_path, HEADER + "some words " * 40).summary
+    assert len(summary) <= 160
+    assert summary.endswith(("some…", "words…"))
+
+
+def test_headings_and_addresses_keep_vowel_signs(
+    tmp_path: pathlib.Path,
+) -> None:
+    write(tmp_path, "हिन्दी.md", HEADER + "## हिन्दी में\n\n## i ❤️ it")
+    library = read(tmp_path)
+    assert library.problems == ()
+    (post,) = library.visible(NOW)
+    ids = [heading.id for heading in post.document.headings]
+    assert ids == ["हिन्दी-में", "i-it"]
+
+
+def test_a_folder_that_can_not_be_read_is_reported(
+    tmp_path: pathlib.Path,
+) -> None:
+    (tmp_path / "posts").write_text("this is a file", "utf-8")
+    with pytest.raises(errors.BlogError, match="can't be read"):
+        read(tmp_path)
+
+
+def test_a_misspelled_drawing_is_recognized(tmp_path: pathlib.Path) -> None:
+    write(tmp_path, "a.md", f"{HEADER}```mermiad\ngraph LR\na --> b\n```")
+    assert "Did you mean 'mermaid'?" in problems(tmp_path)[0]
+    post = read_one(tmp_path, f"{HEADER}```Mermaid\ngraph LR\na --> b\n```")
+    assert "drawing" in post.document.html
+
+
+def test_a_search_with_many_letters_is_quick(tmp_path: pathlib.Path) -> None:
+    post = read_one(tmp_path, HEADER)
+    words = "a test takes time to tell that this text is too tedious " * 130
+    long = dataclasses.replace(post.document, text=words)
+    index = search.Index(
+        dataclasses.replace(post, file=str(number), document=long)
+        for number in range(100)
+    )
+    for query in ("t " * 10, "t_ _t T t__ te tes TEST tést t", "t i a"):
+        start = time.perf_counter()
+        found = index.find(query)
+        matches = index.mark(query, found[:10])
+        # It took more than five seconds once.
+        assert time.perf_counter() - start < 1
+        assert len(found) == 100
+        assert search.START in matches[0].text

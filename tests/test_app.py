@@ -617,3 +617,140 @@ def test_old_addresses_lead_to_the_new_ones(six: pathlib.Path) -> None:
         away = client.get("/away", follow_redirects=False)
         assert client.get("/older").status_code == 404
     assert away.headers["location"] == "https://a.example/%C3%A9"
+
+
+@pytest.mark.parametrize(
+    ("lines", "message"),
+    [
+        (
+            '[[links]]\ntitle = "x"\nurl = "/helo"',
+            "4: error: this link goes nowhere: /helo. Did you mean '/hello'?",
+        ),
+        ('[redirects]\n"/a" = "/b"', "3: error: this link goes nowhere: /b"),
+        (
+            '[redirects]\n"/a" = "/hello#two"',
+            "3: error: posts/hello.md has no part #two",
+        ),
+        (
+            '[redirects]\n"/a" = "/draft"',
+            "3: error: this link goes to a draft: posts/draft.md",
+        ),
+        (
+            '[redirects]\n"/a" = "/late.md"',
+            (
+                "3: warning: this link goes nowhere until posts/late.md "
+                "appears on 2999-01-01"
+            ),
+        ),
+        (
+            '[redirects]\n"/a" = "/b"\n"/b" = "/a"',
+            "3: error: this redirect leads back to /a",
+        ),
+    ],
+)
+def test_dead_links_in_the_settings_are_reported(
+    blog: pathlib.Path, lines: str, message: str
+) -> None:
+    write(blog, "draft", "title: a\ndate: 2026-12-26\ndraft: true")
+    write(blog, "late", "title: a\ndate: 2999-01-01")
+    (blog / "mymi.toml").write_text(f'url = "https://a.example"\n{lines}')
+    assert f"mymi.toml:{message}" in site.read(blog, {}).report()
+
+
+def test_links_in_the_settings_can_go_everywhere(blog: pathlib.Path) -> None:
+    (blog / "static/a b.txt").touch()
+    links = [
+        "/",
+        "/hello",
+        "/hello.md#top",
+        "/search?q=a",
+        "/files/a%20b.txt",
+        "/feed.xml",
+        "/old/",
+        "mailto:me@example.com",
+        "https://example.com/%2F",
+    ]
+    (blog / "mymi.toml").write_text(
+        'url = "https://a.example"\n[redirects]\n"/old/" = "/new"\n'
+        '"/new" = "/hello"\n'
+        + "".join(f'[[links]]\ntitle = "x"\nurl = "{url}"\n' for url in links)
+    )
+    assert site.read(blog, {}).problems == ()
+
+
+def test_the_newest_date_is_on_every_page(six: pathlib.Path) -> None:
+    (six / "mymi.toml").write_text('posts_per_page = 2\nintro = "hi"')
+    with open_blog(six) as client:
+        for address in ("/", "/?page=2", "/?page=3"):
+            page = client.get(address).text
+            assert re.findall(r'"log"><time[^>]*>([^<]*)', page) == [
+                "2026.12.06"
+            ]
+
+
+def test_the_colours_of_cards_take_turns(six: pathlib.Path) -> None:
+    (six / "mymi.toml").write_text("posts_per_page = 3")
+    for day in range(1, 6):
+        header = f"title: a\ndate: 2026-12-0{day}\ncard: sage"
+        write(six, f"post-{day}", header)
+    with open_blog(six) as client:
+        pages = [client.get(f"/?page={page}").text for page in (1, 2)]
+    found = [re.findall("card-sage ([a-z]+)", page) for page in pages]
+    assert found == [["first", "second"], ["first", "second", "first"]]
+
+
+def test_browsers_do_not_keep_a_search_for_htmx(six: pathlib.Path) -> None:
+    headers = HTMX | {"HX-Trigger": "search"}
+    with open_blog(six) as client:
+        answer = client.get("/search?q=b", headers=headers)
+        assert answer.headers["cache-control"] == "no-store"
+        answer = client.get("/search?q=b", headers=HTMX)
+        assert answer.headers["cache-control"] == "no-cache"
+
+
+def test_strange_wishes_get_the_page(blog: pathlib.Path) -> None:
+    with open_blog(blog) as client:
+        for accept in (
+            "text/plain;q=inf",
+            "text/plain;q=x",
+            "text/html;q=nan",
+        ):
+            page = client.get("/hello", headers={"Accept": accept})
+            assert page.status_code == 200
+
+
+def test_links_out_of_static_are_not_followed(blog: pathlib.Path) -> None:
+    (blog / "static/in.txt").write_text("fine", "utf-8")
+    (blog / "static/near.txt").symlink_to("in.txt")
+    (blog / "static/out.txt").symlink_to("../mymi.toml")
+    (blog / "static/more").symlink_to(blog / "posts")
+    with open_blog(blog) as client:
+        assert client.get("/files/near.txt").text == "fine"
+        for name in ("out.txt", "more/hello.md"):
+            assert client.get(f"/files/{name}").status_code == 404
+
+
+def test_a_broken_template_is_a_mistake(blog: pathlib.Path) -> None:
+    (blog / "templates").mkdir()
+    base = blog / "templates/base.html"
+    base.write_text("<p>\n{% if %}", "utf-8")
+    report = site.read(blog, {}).report()
+    assert "templates/base.html:2: error: this template can't be" in report
+    # A mistake that only shows up later still has a page that says so.
+    base.write_text("{{ nothing.at.all }}", "utf-8")
+    with open_blog(blog) as client:
+        answer = client.get("/")
+    assert answer.status_code == 500
+    assert "content-security-policy" in answer.headers
+    assert "</html>" in answer.text
+
+
+def test_a_title_without_big_letters_is_a_warning(blog: pathlib.Path) -> None:
+    missing = "there is no big letter for é"
+    for lines, is_reported in (
+        ('title = "café"', True),
+        ('title = "café"\nart = "cafe"', False),
+        ('title = "café"\ntheme = "simple"', False),
+    ):
+        (blog / "mymi.toml").write_text(lines, "utf-8")
+        assert (missing in site.read(blog, {}).report()) == is_reported

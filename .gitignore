@@ -5,5 +5,5 @@ __pycache__/
 .ruff_cache/
 dist/
 
-# The blog that the README starts.
+# The blog that compose.yaml shows.
 /my-blog/

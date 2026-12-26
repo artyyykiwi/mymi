@@ -123,6 +123,16 @@ for (const problem of ["htmx:responseError", "htmx:sendError"]) {
   });
 }
 
+// Who starts to type doesn't want the topic any more that is on its way.
+// It would replace the field, and the word with it.
+
+document.addEventListener("input", ({ target }) => {
+  if (target.id !== "query") return;
+  for (const link of document.querySelectorAll(".topics .htmx-request")) {
+    htmx.trigger(link, "htmx:abort");
+  }
+});
+
 // The home pages of two themes. All drawings are in the page already.
 
 const FAR = 30; // steps until the kiwi is hungry
@@ -191,6 +201,10 @@ document.addEventListener("alpine:init", () => {
   });
   calm.addEventListener("change", () => {
     Alpine.store("motion").calm = calm.matches;
+  });
+  // After "back", the page is as it was, but the pause can be newer.
+  addEventListener("pageshow", ({ persisted }) => {
+    if (persisted) Alpine.store("motion").paused = recall();
   });
   setInterval(tick, TICK);
 

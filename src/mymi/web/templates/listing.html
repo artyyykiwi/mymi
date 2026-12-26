@@ -29,7 +29,8 @@
 {% endmacro %}
 
 {% macro entries(listing) %}
-{% set cards = namespace(count=0) %}
+{# The colours take turns, also after "older posts". #}
+{% set cards = namespace(count=listing.before | selectattr("header.card") | list | length) %}
 <ol class="posts">
   {% for post in listing.items %}
   {% if post.header.card and theme.cards %}
@@ -53,9 +54,9 @@
 </ol>
 {% endmacro %}
 
-{% macro matches(listing) %}
+{% macro found(matches) %}
 <ol class="posts">
-  {% for match in listing.items %}
+  {% for match in matches %}
   <li class="entry band">
     {{ words(match.post, match.title | found, match.text | found) }}
   </li>

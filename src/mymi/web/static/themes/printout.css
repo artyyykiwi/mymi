@@ -181,7 +181,8 @@ body {
   border-block: 2px dashed var(--text);
 }
 
-.card + .card {
+.card + .card,
+.posts:has(> .card:last-child) + .posts > .card:first-child {
   border-top: 0;
 }
 

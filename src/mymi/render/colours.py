@@ -10,6 +10,7 @@ import pygments.util
 
 from mymi import errors
 from mymi import models
+from mymi.render import diagrams
 from mymi.render import fences
 
 _FORMATTER: Final = pygments.formatters.HtmlFormatter(nowrap=True)
@@ -49,9 +50,12 @@ def _find_lexer(
             return pygments.lexers.get_lexer_by_name(language, stripnl=False)
         except pygments.util.ClassNotFound:
             known = [
-                name
-                for lexer in pygments.lexers.get_all_lexers()
-                for name in lexer[1]
+                *diagrams.KINDS,
+                *(
+                    name
+                    for lexer in pygments.lexers.get_all_lexers()
+                    for name in lexer[1]
+                ),
             ]
             warnings.append(
                 errors.unknown(

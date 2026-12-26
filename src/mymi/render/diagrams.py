@@ -1,7 +1,9 @@
 """Draws the `mermaid`, `ascii` and `frames` blocks of posts as text."""
 
 import dataclasses
+import datetime as dt
 import html
+import importlib
 import re
 from typing import Final
 
@@ -44,6 +46,36 @@ _FLOWCHART_PARTS: Final = re.compile(
     re.VERBOSE,
 )
 _PAIRS: Final = {")": "(", "]": "[", "}": "{"}
+_LOOSE_ARROW: Final = re.compile(
+    r"""
+    \s*<?(?:--|==|-\.|~~~).*  # Nothing before it, or nothing after it.
+    | .*(?:--[->ox]|-\.+->?|==[=>]|~~~)\s*(?:\|[^|]*\|)?\s*;?\s*
+    """,
+    re.VERBOSE,
+)
+_TITLE_BLOCK: Final = re.compile(r"\s*---[ \t]*\n.*?\n---[ \t]*\n", re.DOTALL)
+_DAY: Final = re.compile(r"\b\d{4}-\d\d-\d\d\b")
+
+_CARELESS: Final = (
+    "architecture",
+    "gantt",
+    "journey",
+    "packet",
+    "stateDiagram",
+    "treemap",
+    "xychart",
+)
+"""Kinds where termaid leaves out lines, and says nothing about it."""
+_NO_CONTENT: Final = re.compile(
+    r"""
+    $ | %% | --$ | [{}\]] | acc(?:Title|Descr) | title\b | section\b
+    | (?:direction|note|end|state|class|classDef|style|click)\b
+    | (?:dateFormat|axisFormat|tickInterval|todayMarker|weekend)\b
+    | (?:excludes|includes|vert|[xy]-axis|group|junction)\b
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
+"""Lines that a drawing can look the same without."""
 _HARMLESS: Final = ("Unsupported directive", "Direction inside")
 """Colours and such, which the theme decides."""
 
@@ -181,18 +213,26 @@ def _write(picture: _Picture, alt: str, name: str = "") -> str:
 
 def _check_mermaid(source: str) -> None:
     """Finds what termaid would leave out or draw as if it were fine."""
+    # The block with a title at the top is something else. Without its
+    # text, but with its lines, the numbers of the other lines stay.
+    source = _TITLE_BLOCK.sub(
+        lambda block: "\n" * block[0].count("\n"), source, count=1
+    )
     reason = termaid.type_problem(source)
     if reason:
         reason = reason.replace("termaid does not", "mymi can't").rstrip(".")
         raise errors.MistakeError(reason, line=_find(source, source.split()))
     if _FLOWCHART.match(_skip_comments(source)):
         _check_brackets(source)
+        _check_arrows(source)
         for name in termaid.parse(source).nodes:
             if " " in name:
                 raise errors.MistakeError(
                     f"this line of the diagram can't be read: {name}",
                     line=_find(source, [name]),
                 )
+    if _skip_comments(source).lstrip().startswith(_CARELESS):
+        _check_every_line(source)
     # Only this function knows about ignored lines. The version of
     # termaid is fixed, so it stays where it is.
     for warning in termaid._warnings(source):  # noqa: SLF001
@@ -212,7 +252,9 @@ def _split_lines(text: str) -> list[str]:
 
 def _skip_comments(source: str) -> str:
     lines = _split_lines(source)
-    return "\n".join(line for line in lines if not line.startswith("%%"))
+    return "\n".join(
+        line for line in lines if not line.lstrip().startswith("%%")
+    )
 
 
 def _check_brackets(source: str) -> None:
@@ -234,6 +276,65 @@ def _check_brackets(source: str) -> None:
         elif part["flag"] and not opened:
             opened.append(("[", line))
         line += part[0].count("\n")
+
+
+def _check_arrows(source: str) -> None:
+    """Refuses arrows of a flowchart with only one end."""
+    for number, line in enumerate(_split_lines(source), start=1):
+        if not line.lstrip().startswith("%%") and _LOOSE_ARROW.fullmatch(line):
+            raise errors.MistakeError(
+                f"this arrow needs something on both sides: {line.strip()}",
+                number,
+            )
+
+
+def _check_every_line(source: str) -> None:
+    """Refuses lines that termaid ignored without a word.
+
+    Such a line changes nothing: neither if it goes away, nor if it is
+    the only one.
+    """
+    lines = _split_lines(source)
+    first = next(
+        number
+        for number, line in enumerate(lines)
+        if line.lstrip().startswith(_CARELESS)
+    )
+    whole, nothing = _understand(lines), _understand([lines[first]])
+    for number, line in enumerate(lines[first + 1 :], start=first + 1):
+        if _NO_CONTENT.match(line.strip()):
+            continue
+        if (
+            _understand([*lines[:number], *lines[number + 1 :]]) == whole
+            and _understand([lines[first], line]) == nothing
+        ):
+            raise errors.MistakeError(
+                f"this line of the diagram can't be read: {line.strip()}",
+                number + 1,
+            )
+        for day in _DAY.findall(line):
+            _check_day(day, number + 1)
+
+
+def _understand(lines: list[str]) -> object:
+    """Returns what termaid understood, before it draws anything."""
+    # Like the warnings below, there is no public way to ask for this.
+    source = "\n".join(lines)
+    _, text = termaid._source_text(source, partial=False)  # noqa: SLF001
+    if text is None:
+        return None
+    for keyword, module, function in termaid._PARSERS:  # noqa: SLF001
+        if text.startswith(keyword):
+            parser = importlib.import_module(f"termaid.parser.{module}")
+            return getattr(parser, function)(text)
+    return termaid._parse_graph(text)  # noqa: SLF001
+
+
+def _check_day(day: str, line: int) -> None:
+    try:
+        dt.date.fromisoformat(day)
+    except ValueError:
+        raise errors.MistakeError(f"there is no day {day}", line) from None
 
 
 def _find(source: str, words: list[str]) -> int:

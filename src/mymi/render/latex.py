@@ -12,12 +12,26 @@ from mymi import models
 _KATEX: Final = pathlib.Path(__file__).parent / "katex/katex.min.js"
 
 _DRAW: Final = """
+const unseen = "#mistake";
+
+function refuse({command}) {
+  // Links and pictures in a formula. KaTeX would show their name in red.
+  const error = new Error(`${command} is not possible here`);
+  error.command = command;
+  throw error;
+}
+
 function draw(source, block) {
+  const options = {
+    displayMode: block, strict: "ignore", trust: refuse, errorColor: unseen,
+  };
   try {
-    const options = {displayMode: block, strict: "ignore"};
-    return {html: katex.renderToString(source, options)};
+    const html = katex.renderToString(source, options);
+    if (!html.includes(unseen)) return {html};
+    return {mistake: "a part of it can't be shown", position: 0};
   } catch (error) {
-    return {mistake: String(error.message), position: error.position ?? 0};
+    const place = error.position ?? source.indexOf(error.command);
+    return {mistake: String(error.message), position: Math.max(0, place)};
   }
 }
 """

@@ -24,7 +24,8 @@
   <script src="{{ assets }}/dev.js" data-version="{{ preview.version }}" defer></script>
   {% endif %}
 </head>
-<body>
+{# The empty `x-data` lets Alpine see it when htmx removes something. #}
+<body x-data>
   <a class="skip" href="#main_">skip to the text</a>
   {% if preview and preview.problems %}
   <aside class="problems band" aria-label="mistakes">

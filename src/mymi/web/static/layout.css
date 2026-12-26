@@ -335,7 +335,7 @@ a.topic:not(:hover) {
   grid-template:
     "date topic" auto
     "date title" auto
-    "date summary" auto / 240px 1fr;
+    "date summary" auto / 240px minmax(0, 1fr);
   column-gap: 40px;
   padding-block: 28px;
 }
@@ -547,12 +547,20 @@ a.topic:not(:hover) {
 
 .code figcaption {
   display: flex;
+  gap: 16px;
   justify-content: space-between;
   margin-bottom: 4px;
   color: var(--quiet);
 }
 
+/* The title is often the path of a file, which is one long word. */
+.code figcaption span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .code button {
+  flex: none;
   padding: 0;
   border: 0;
   text-decoration: underline;
@@ -570,9 +578,10 @@ code {
   color: var(--code-text);
 }
 
+/* Some heights are not whole pixels. That must not make a scrollbar. */
 pre {
   margin: 0;
-  overflow-x: auto;
+  overflow: auto hidden;
   line-height: 1.5;
 }
 

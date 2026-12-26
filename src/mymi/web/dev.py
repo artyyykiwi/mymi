@@ -73,7 +73,10 @@ class Workshop:
 
     def _read(self) -> site.Site:
         blog = site.read(self._root, self._environ, everything=True)
-        blog.preview = _preview(map(str, blog.library.problems))
+        # The first one says that this is a preview, where some things
+        # don't matter yet.
+        blog.preview = _preview(())
+        blog.preview = _preview(map(str, blog.problems))
         self._tell(blog.report())
         return blog
 

@@ -3,8 +3,8 @@
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 import html
 import re
-import textwrap
 from typing import Any, Final, Literal, Protocol
+import unicodedata
 import urllib.parse
 
 import markdown_it
@@ -24,6 +24,7 @@ from mymi.render import fences
 
 _WORDS_PER_MINUTE: Final = 225
 _SUMMARY_LENGTH: Final = 160
+_LONG_WORD: Final = 30
 _NOTE: Final = re.compile(
     r"\[!(note|tip|important|warning|caution)\](?:\s+(.*))?", re.IGNORECASE
 )
@@ -35,6 +36,11 @@ _FORMULAS: Final = (
     "math_inline_double",
 )
 """What the plugins for LaTeX call formulas."""
+_ENVIRONMENT: Final = re.compile(r"[>\s]*\\begin\{([^}\s]*)\}")
+_ANCHOR: Final = re.compile(
+    r"""<[^>]*?\s(?:id|name)\s*=\s*["']?([^"'\s>]+)""", re.IGNORECASE
+)
+"""A part of a page in HTML, such as `<h2 id="start">`."""
 
 type _Env = MutableMapping[str, Any]
 
@@ -138,11 +144,10 @@ class Markdown:
             after="" if first is None else render(parsed[first + 1 :]),
             feed=render(parsed, {**env, "address": address}),
             text=" ".join(" ".join(reader.prose + reader.code).split()),
-            summary=textwrap.shorten(
-                " ".join(reader.paragraphs), _SUMMARY_LENGTH, placeholder="…"
-            ),
+            summary=_shorten(" ".join(reader.paragraphs)),
             minutes=max(1, round(words / _WORDS_PER_MINUTE)),
             headings=tuple(reader.headings),
+            anchors=tuple(reader.anchors),
             links=tuple(
                 models.Link(line=first_line + line, href=href)
                 for line, href in reader.links
@@ -173,6 +178,7 @@ class _Reader:
         self.paragraphs: list[str] = []
         self.code: list[str] = []
         self.headings: list[models.Heading] = []
+        self.anchors: list[str] = []
         self.links: list[tuple[int, str]] = []
         self.first_drawing: int | None = None
         self.formulas = False
@@ -193,6 +199,8 @@ class _Reader:
                     self.first_drawing = index
             elif token.type in _FORMULAS:
                 self._read_formula(token, (token.map or [0])[0])
+            elif token.type == "html_block":
+                self.anchors += _ANCHOR.findall(token.content)
             elif token.type == "inline":
                 text = self._read_inline(token)
                 self.prose.append(text)
@@ -203,7 +211,7 @@ class _Reader:
             before = token
 
     def _add_heading(self, token: Token, text: str) -> None:
-        name = re.sub(r"[^\w\s-]", "", text.lower())
+        name = _keep_words(text.lower())
         name = re.sub(r"\s+", "-", name.strip()) or "part"
         taken = {heading.id for heading in self.headings}
         address, number = name, 1
@@ -262,52 +270,83 @@ class _Reader:
         """Finds links and pictures, and returns the words."""
         words = []
         start, end = token.map or (0, 0)
-        line = start
+        place = _Place(self._lines[start:end], start)
         for child in token.children or []:
             if child.type in {"softbreak", "hardbreak"}:
                 words.append(" ")
             elif child.type == "link_open":
                 target = str(child.attrs["href"])
-                line = self._find_line(target, line, end)
+                line = place.find(target)
                 child.attrs["href"] = self._resolve(
                     self._places.link, target, line
                 )
                 self.links.append((line, str(child.attrs["href"])))
             elif child.type == "image":
                 target = str(child.attrs["src"])
-                line = self._find_line(target, line, end)
                 child.attrs["src"] = self._resolve(
-                    self._places.picture, target, line
+                    self._places.picture, target, place.find(target)
                 )
             elif child.type in _FORMULAS:
                 first = child.content.strip().partition("\n")[0]
-                line = self._find_line(first, line, end)
-                self._read_formula(child, line)
+                self._read_formula(child, place.find(first))
+                if child.type == "math_inline_double":
+                    place.find("$$")
                 words.append(child.content)
+            elif child.type == "html_inline":
+                self.anchors += _ANCHOR.findall(child.content)
             elif child.type in {"text", "code_inline"}:
                 words.append(child.content)
+                if child.type == "text":
+                    self._check_leftover(child.content, place)
         return "".join(words)
+
+    def _check_leftover(self, text: str, place: "_Place") -> None:
+        """Finds LaTeX that stayed text, because something is wrong."""
+        text = text.strip()
+        if text == "$$":
+            line = place.find(text)
+            # In the middle of a line, it can be meant as it is.
+            if self._lines[line].strip("> \t") == text:
+                message = (
+                    "this $$ stands alone. A formula is between two of them, "
+                    "with an empty line above and below"
+                )
+                self.problems.append((line, "error", message))
+        elif text.startswith("\\begin{"):
+            line = place.find("\\begin{")
+            if match := _ENVIRONMENT.match(self._lines[line]):
+                message = _explain_environment(match[1])
+                self.problems.append((line, "error", message))
 
     def _resolve(
         self, find: Callable[[str], str], target: str, line: int
     ) -> str:
         try:
-            return find(urllib.parse.unquote(target))
+            return find(target)
         except errors.MistakeError as error:
             self.problems.append((line, "error", str(error)))
             return target
 
-    def _find_line(self, target: str, start: int, end: int) -> int:
-        """Finds the line of something inside a paragraph.
 
-        The parser only knows the line where the paragraph starts.
-        """
-        for line in range(start, end):
-            if target in self._lines[line] or (
-                urllib.parse.unquote(target) in self._lines[line]
-            ):
-                return line
-        return start
+class _Place:
+    """Goes through a paragraph, and knows the line of what it finds.
+
+    The parser only knows the line where the paragraph starts.
+    """
+
+    def __init__(self, lines: Sequence[str], first_line: int) -> None:
+        self._text = "\n".join(lines)
+        self._first_line = first_line
+        self._end = 0
+
+    def find(self, target: str) -> int:
+        """Returns the line of the next place that has a text."""
+        for text in (target, urllib.parse.unquote(target)):
+            start = self._text.find(text, self._end)
+            if start >= 0:
+                self._end = start + len(text)
+                break
+        return self._first_line + self._text.count("\n", 0, self._end)
 
 
 class _Renderer(renderer.RendererHTML):
@@ -407,6 +446,37 @@ def _expand(address: str, env: _Env) -> str:
 def _title(token: Token) -> str:
     title = token.attrs.get("title")
     return f' title="{html.escape(str(title))}"' if title else ""
+
+
+def _shorten(text: str) -> str:
+    """Returns the start of a text, up to the end of a word."""
+    text = " ".join(text.split())
+    if len(text) <= _SUMMARY_LENGTH:
+        return text
+    end = text.rfind(" ", 0, _SUMMARY_LENGTH)
+    # Not every language has spaces between its words.
+    if end < _SUMMARY_LENGTH - _LONG_WORD:
+        end = _SUMMARY_LENGTH - 1
+    return f"{text[:end].rstrip()}…"
+
+
+def _keep_words(text: str) -> str:
+    """Leaves out all signs that are not a part of a word."""
+    kept = ""
+    for sign in text:
+        # Some languages write vowels as marks on the letter before.
+        is_mark = unicodedata.category(sign).startswith("M")
+        if re.match(r"[\w\s-]", sign) or (is_mark and kept[-1:].strip()):
+            kept += sign
+    return kept
+
+
+def _explain_environment(name: str) -> str:
+    if name.removesuffix("*") in amsmath.ENVIRONMENTS:
+        return f"this \\begin{{{name}}} has no \\end{{{name}}}"
+    close = errors.closest(name, amsmath.ENVIRONMENTS)
+    hint = f"Did you mean '{close}'?" if close else "Put it between two $$"
+    return f"\\begin{{{name}}} can't start a formula. {hint}"
 
 
 def _find_notes(state: state_core.StateCore) -> None:

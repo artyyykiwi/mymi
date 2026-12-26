@@ -1,6 +1,6 @@
 """One running blog: what it knows, and how it fills in templates."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 import dataclasses
 import datetime as dt
 import hashlib
@@ -37,6 +37,7 @@ _NOT_XML: Final = re.compile(
 _NUMBER: Final = re.compile(r"[0-9]{1,6}")
 _THIS_COMPUTER: Final = ("localhost", "127.0.0.1", "::1")
 _TEMPLATES: Final = pathlib.Path(__file__).parent / "templates"
+_OWN_TEMPLATES: Final = "templates"
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -44,6 +45,8 @@ class Listing[Item]:
     """A page of a longer list, and the way to the other pages."""
 
     items: Sequence[Item]
+    before: Sequence[Item]
+    """What is on the pages before this one."""
     count: int
     """How long the whole list is."""
     newer: str | None
@@ -87,7 +90,9 @@ class Site:
         self._colours = themes.read_colours(config.theme)
         self._pictures: dict[str, bytes] = {}
         self._templates = jinja2.Environment(
-            loader=jinja2.FileSystemLoader([root / "templates", _TEMPLATES]),
+            loader=jinja2.FileSystemLoader(
+                [root / _OWN_TEMPLATES, _TEMPLATES]
+            ),
             autoescape=True,
             undefined=jinja2.StrictUndefined,
             trim_blocks=True,
@@ -123,8 +128,15 @@ class Site:
     def problems(self) -> tuple[models.Problem, ...]:
         """All mistakes in the posts, and what visitors would notice."""
         warnings = {}
-        if missing := letters.find_missing(self.config.art):
+        art, title = self.config.art, self.config.title
+        if missing := letters.find_missing(art):
             warnings["art"] = header.explain_missing(missing)
+        missing = letters.find_missing(title)
+        if missing and self._theme.letters and not art:
+            warnings["title"] = (
+                f"there is no big letter for {' '.join(missing)}, so the "
+                "title is normal text. Set an 'art' without it"
+            )
         host = urllib.parse.urlsplit(self.config.url).hostname
         if host in _THIS_COMPUTER and not self.preview:
             warnings["url"] = (
@@ -141,8 +153,26 @@ class Site:
                 )
                 for name, text in warnings.items()
             ),
+            *self._check_templates(),
             *self.library.problems,
         )
+
+    def _check_templates(self) -> Iterator[models.Problem]:
+        """Finds templates of the blog that can't be read."""
+        for path in sorted((self.root / _OWN_TEMPLATES).rglob("*.*")):
+            name = path.relative_to(self.root / _OWN_TEMPLATES).as_posix()
+            try:
+                self._templates.get_template(name)
+            except jinja2.TemplateSyntaxError as error:
+                yield models.Problem(
+                    f"{_OWN_TEMPLATES}/{error.name}",
+                    error.lineno,
+                    "error",
+                    f"this template can't be read: {error.message}",
+                )
+            except (OSError, UnicodeDecodeError, jinja2.TemplateNotFound):
+                # Something else, such as a file of an editor.
+                continue
 
     @property
     def has_errors(self) -> bool:
@@ -185,13 +215,15 @@ class Site:
     def find(self, query: str, page: str, *, part: bool = False) -> str | None:
         """Returns the posts with some words, or all without any."""
         query = _shorten(query)
-        listing: Listing[models.Post] | Listing[search.Match] | None
-        if query:
-            matches = self.library.search(query, self.clock())
-            listing = self._list(matches, page, "/search", q=query)
-        else:
+        if not query:
             listing = self._list(self._visible(), page, "/search")
-        return self._list_page("search.html", listing, query=query, part=part)
+            return self._list_page("search.html", listing, part=part)
+        found = self.library.find(query, self.clock())
+        listing = self._list(found, page, "/search", q=query)
+        matches = self.library.mark(query, listing.items) if listing else []
+        return self._list_page(
+            "search.html", listing, matches=matches, query=query, part=part
+        )
 
     def post(self, slug: str) -> str | None:
         """Returns the page of a post, or nothing if there is none."""
@@ -281,7 +313,14 @@ class Site:
 
     def broken(self) -> str:
         """Returns the page for a mistake in mymi itself."""
-        return self._render("broken.html")
+        try:
+            return self._render("broken.html")
+        except Exception:  # noqa: BLE001 - this page must always work.
+            # A template of the blog can be what is broken.
+            own = self._templates.overlay(
+                loader=jinja2.FileSystemLoader(_TEMPLATES)
+            )
+            return own.get_template("broken.html").render(preview=None)
 
     def describe_size(self) -> str:
         """Returns the number of visible posts, such as `5 posts`."""
@@ -324,6 +363,7 @@ class Site:
         more = start + size < len(found)
         return Listing(
             items=found[start : start + size],
+            before=found[:start],
             count=len(found),
             newer=address(number - 1) if number > 1 else None,
             older=address(number + 1) if more else None,
@@ -332,22 +372,21 @@ class Site:
     def _list_page(
         self,
         name: str,
-        listing: Listing[models.Post] | Listing[search.Match] | None,
+        listing: Listing[models.Post] | None,
         *,
         part: bool,
-        query: str = "",
-        tag: str = "",
+        **values: object,
     ) -> str | None:
         """Fills in one of the pages with posts, if there is one."""
         if listing is None:
             return None
+        nothing = {"matches": (), "query": "", "tag": ""}
         return self._render(
             name,
+            **{**nothing, **values},
             listing=listing,
             topics=self._topics(),
             part=part,
-            query=query,
-            tag=tag,
         )
 
     def _day(self, date: dt.datetime) -> str:
@@ -434,9 +473,7 @@ def read(
         )
         library = posts.read(
             root,
-            site=config.url,
-            timezone=config.timezone,
-            redirects=config.redirects,
+            config,
             render=reader.read,
             now=dt.datetime.now(dt.UTC),
             everything=everything,

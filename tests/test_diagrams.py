@@ -236,3 +236,63 @@ def test_mistakes_in_drawings_are_explained(
     first_line: str, lines: list[str], message: str
 ) -> None:
     assert fail(first_line, *lines) == message
+
+
+@pytest.mark.parametrize(
+    ("kind", "line"),
+    [
+        ("state", " busy -> idle"),
+        ("gantt", " second a2, after a1, 5d"),
+        ("journey", "  Drink tea 3 Me"),
+        ("chart", " lin [30, 40]"),
+        ("packet", ' 32-47 "Rest"'),
+        ("treemap", "  a3: 20"),
+        ("architecture", " db:L -> R:app"),
+    ],
+)
+def test_no_line_of_a_diagram_is_lost(kind: str, line: str) -> None:
+    lines = KINDS[kind].split("\n")
+    where = len(lines) + 1
+    assert fail("mermaid", *lines, line) == (
+        f"{where}: this line of the diagram can't be read: {line.strip()}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "lines"),
+    [
+        ("state", " direction LR\n idle\n idle --> busy: work\n %% hi"),
+        ("state", " state busy {\n  a --> b\n }\n note right of idle: hi"),
+        ("state", " classDef x fill:#f00\n class idle x"),
+        ("gantt", " title x\n dateFormat YYYY-MM-DD\n axisFormat %d\n"),
+        ("gantt", " todayMarker off\n excludes weekends\n b :2026-02-01, 1d"),
+        ("chart", ' title "x"\n y-axis 0 --> 50\n line [20, 50]'),
+        ("journey", " title x\n section Home\n  Sleep: 3: Me, You"),
+        ("treemap", ' "B": 5\n\n'),
+    ],
+)
+def test_lines_that_change_little_are_fine(kind: str, lines: str) -> None:
+    assert measure(draw("mermaid", KINDS[kind], lines)) > 5
+
+
+def test_a_diagram_with_a_title_is_checked_too() -> None:
+    title = ["---", "title: my [flow", "---"]
+    assert measure(draw("mermaid", *title, "graph LR", "a --> b")) > 5
+    message = fail("mermaid", *title, "graph LR", "a[x --> b")
+    assert message == "5: this [ is never closed"
+    message = fail("mermaid", "  %% hi", "graph LR", "a[x --> b")
+    assert message == "3: this [ is never closed"
+
+
+@pytest.mark.parametrize(
+    "line", ["b -->", "--> b", "b -->|x|", "b ==>", "b -.->", "b ---"]
+)
+def test_an_arrow_needs_two_ends(line: str) -> None:
+    assert fail("mermaid", "graph LR", "a --> b", line) == (
+        f"3: this arrow needs something on both sides: {line}"
+    )
+
+
+def test_a_day_has_to_exist() -> None:
+    lines = ["gantt", " first :a1, 2026-13-01, 10d"]
+    assert fail("mermaid", *lines) == "2: there is no day 2026-13-01"

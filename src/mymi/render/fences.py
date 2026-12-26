@@ -50,7 +50,7 @@ def parse(info: str, text: str) -> Fence:
             )
         options[match[1]] = match[2] or match[3] or ""
         rest = rest[match.end() :]
-    return Fence(language=language, options=options, text=text)
+    return Fence(language=language.lower(), options=options, text=text)
 
 
 def _list(names: Collection[str]) -> str:

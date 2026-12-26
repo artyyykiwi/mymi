@@ -1,11 +1,12 @@
 """Reads the settings at the top of a post, and explains mistakes."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 import datetime as dt
 import io
 import re
 from typing import Any, Final
+import unicodedata
 
 import yaml
 
@@ -17,6 +18,7 @@ TAKEN: Final = (
     "feed",
     "files",
     "health",
+    "index",
     "og",
     "robots",
     "search",
@@ -27,6 +29,8 @@ TAKEN: Final = (
 """Addresses that the blog needs for itself."""
 
 _SLUG: Final = re.compile(r"[\w~-]+")
+_NO_SPACE: Final = re.compile(r"(\w+):(?=[^\s:/])")
+"""A setting such as `title:ping`, which is only a text to YAML."""
 
 _OLD_NAMES: Final = {
     "publish_date": "date",
@@ -152,11 +156,7 @@ class _Reader:
         try:
             node = yaml.compose(text, Loader=yaml.SafeLoader)
         except yaml.MarkedYAMLError as error:
-            line = error.problem_mark.line + 2 if error.problem_mark else 1
-            reason = str(error.problem)
-            if "mapping values are not allowed" in reason:
-                reason = 'text with a colon in it needs "quotes"'
-            self._add(line, f"this can't be read: {reason}")
+            self._add(*_explain(error, text.split("\n")))
             return []
         except yaml.YAMLError as error:
             self._add(1, f"this can't be read: {str(error).splitlines()[0]}")
@@ -189,12 +189,44 @@ class _Reader:
             self._add(
                 line or 1, f"the blog needs the address /{slug} itself. {hint}"
             )
-        elif not _SLUG.fullmatch(slug):
+        elif not _SLUG.fullmatch(_drop_marks(slug)):
             self._add(
                 line or 1,
                 f"{slug!r} can't be an address. {hint} with only letters, "
                 "digits, - and _",
             )
+
+
+def _explain(
+    error: yaml.MarkedYAMLError, lines: Sequence[str]
+) -> tuple[int, str]:
+    """Returns the line of the file with the mistake, and what it is.
+
+    YAML names the line where it gave up. The mistake is often above it.
+    """
+    last = error.problem_mark.line if error.problem_mark else 0
+    first = error.context_mark.line if error.context_mark else last
+    for number, line in enumerate(lines[: last + 1]):
+        match = _NO_SPACE.match(line)
+        if match and _OLD_NAMES.get(match[1], match[1]) in _CHECKS:
+            return number + 2, f"there is no space after '{match[1]}:'"
+    context, reason = str(error.context), str(error.problem)
+    if "quoted scalar" in context:
+        return first + 2, "this quote is never closed"
+    if "flow sequence" in context or "flow mapping" in context:
+        return first + 2, "this bracket is never closed, or a comma is missing"
+    if "simple key" in context:
+        return first + 2, "settings look like this: title: my first post"
+    if "mapping values are not allowed" in reason:
+        reason = 'text with a colon in it needs "quotes"'
+    return last + 2, f"this can't be read: {reason}"
+
+
+def _drop_marks(text: str) -> str:
+    """Leaves out accents and vowel signs, which are no letters."""
+    return "".join(
+        sign for sign in text if not unicodedata.category(sign).startswith("M")
+    )
 
 
 def _text(name: str, node: yaml.Node) -> str:

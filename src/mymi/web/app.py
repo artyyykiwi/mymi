@@ -90,6 +90,8 @@ def search(
         before = request.headers.get("hx-current-url", "")
         name = "Replace" if _SEARCH_PAGE.match(before) else "Push"
         answer.headers[f"HX-{name}-Url"] = site.find_address(words)
+        # Browsers would mix this header with that of an older answer.
+        answer.headers["Cache-Control"] = "no-store"
     return answer
 
 
@@ -120,10 +122,11 @@ def picture(blog: _Blog, name: FromPath[str]) -> litestar.Response[bytes]:
     found = None
     if name.endswith(".png"):
         found = blog.picture(name.removesuffix(".png"))
+    keep = _ALWAYS_ASK if blog.preview else _ONE_HOUR
     return litestar.Response(
         _found(found),
         media_type="image/png",
-        headers={"Cache-Control": _ONE_HOUR.to_header()},
+        headers={"Cache-Control": keep.to_header()},
     )
 
 
@@ -134,7 +137,11 @@ def post(
     slug: FromPath[str],
 ) -> litestar.Response[str]:
     """Shows a post, or its Markdown to those who ask for it."""
-    kind = request.accept.best_match(["text/html", "text/plain"])
+    try:
+        kind = request.accept.best_match(["text/html", "text/plain"])
+    except (OverflowError, ValueError):
+        # Only a program that looks for mistakes sends such a thing.
+        kind = None
     if slug.endswith(".md") or kind == "text/plain":
         return litestar.Response(
             _found(blog.source(slug.removesuffix(".md"))),
@@ -258,6 +265,16 @@ def _create(
         _LOGGER.error("%s broke", request.url.path, exc_info=error)
         return _page(get_blog().broken(), _BROKEN)
 
+    def stay_inside(
+        connection: litestar.connection.ASGIConnection[Any, Any, Any, Any],
+        _: object,
+    ) -> None:
+        """Refuses links in `static/` that lead out of it."""
+        folder = (get_blog().root / settings.STATIC).resolve()
+        name = str(connection.path_params["file_path"]).lstrip("/")
+        if not (folder / name).resolve().is_relative_to(folder):
+            raise exceptions.NotFoundException
+
     # A name that is too long for the disk, or has a zero byte in it.
     no_such_file: types.ExceptionHandlersMap = {
         exceptions.InternalServerException: show_missing,
@@ -286,6 +303,7 @@ def _create(
                 name="files",
                 cache_control=files,
                 exception_handlers=no_such_file,
+                guards=[stay_inside],
             ),
             *handlers,
         ],

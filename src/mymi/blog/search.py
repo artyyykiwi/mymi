@@ -5,6 +5,7 @@ import dataclasses
 import re
 import sqlite3
 from typing import Final
+import unicodedata
 import weakref
 
 from mymi import models
@@ -24,14 +25,18 @@ CREATE VIRTUAL TABLE posts USING fts5(
 """
 # A word in the title counts most, then summary and topics.
 _FIND: Final = """
+SELECT rowid FROM posts
+WHERE posts MATCH :words
+ORDER BY bm25(posts, 10, 4, 4, 1), rowid
+"""
+# This takes much longer, so only the posts of one page need it.
+_MARK: Final = """
 SELECT
-    rowid,
     highlight(posts, 0, :start, :end),
     highlight(posts, 1, :start, :end),
     snippet(posts, 3, :start, :end, '…', 24)
 FROM posts
-WHERE posts MATCH :words
-ORDER BY bm25(posts, 10, 4, 4, 1), rowid
+WHERE posts MATCH :words AND rowid = :number
 """
 
 
@@ -70,30 +75,53 @@ class Index:
             ),
         )
 
-    def find(self, query: str) -> list[Match]:
+    def find(self, query: str) -> list[models.Post]:
         """Returns posts that have all words, the best one first.
 
         A word matches from its start: `mess` finds "message".
         """
-        words = re.findall(r"\w+", query[:LONGEST])[:_MOST_WORDS]
+        words = _read_words(query)
         if not words:
             return []
-        # Quotes make every word plain text, also `NOT` and `NEAR`.
-        rows = self._database.execute(
-            _FIND,
-            {
-                "words": " ".join(f'"{word}"*' for word in words),
-                "start": START,
-                "end": END,
-            },
-        )
-        return [
-            Match(
-                post=self._posts[number],
-                title=title,
-                text=text
-                if START in text and START not in summary
-                else summary,
+        rows = self._database.execute(_FIND, {"words": words})
+        return [self._posts[number] for (number,) in rows]
+
+    def mark(self, query: str, posts: Iterable[models.Post]) -> list[Match]:
+        """Marks the words of a search in posts that `find` returned."""
+        values = {"words": _read_words(query), "start": START, "end": END}
+        matches = []
+        for post in posts:
+            number = self._posts.index(post)
+            title, summary, text = self._database.execute(
+                _MARK, {**values, "number": number}
+            ).fetchone()
+            only_text = START in text and START not in summary
+            matches.append(
+                Match(
+                    post=post, title=title, text=text if only_text else summary
+                )
             )
-            for number, title, summary, text in rows
-        ]
+        return matches
+
+
+def _read_words(query: str) -> str:
+    """Writes a search in the language of SQLite."""
+    words: dict[str, str] = {}
+    for word in re.findall(r"\w+", query[:LONGEST])[:_MOST_WORDS]:
+        # The same form that SQLite compares: no accents, no capitals.
+        plain = "".join(
+            sign
+            for sign in unicodedata.normalize("NFKD", word).casefold()
+            if not unicodedata.combining(sign)
+        ).strip("_")
+        if plain:
+            words[plain] = word
+    # Quotes make every word plain text, also `NOT` and `NEAR`. A post
+    # with "message" has "mess" too, and every word costs time.
+    return " ".join(
+        f'"{word}"*'
+        for plain, word in words.items()
+        if not any(
+            other != plain and other.startswith(plain) for other in words
+        )
+    )

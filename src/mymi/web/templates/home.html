@@ -26,7 +26,8 @@
   {% endif %}
   <div>
     {% if listing.items %}
-    <p class="log"><time class="date" datetime="{{ listing.items[0].header.date.isoformat() }}">{{ listing.items[0].header.date | day }}</time> <span class="topic">{{ config.author or config.title }}</span></p>
+    {% set newest = (listing.before or listing.items)[0].header.date %}
+    <p class="log"><time class="date" datetime="{{ newest.isoformat() }}">{{ newest | day }}</time> <span class="topic">{{ config.author or config.title }}</span></p>
     {% endif %}
     {% if config.intro %}
     <p class="intro">{{ config.intro }}</p>

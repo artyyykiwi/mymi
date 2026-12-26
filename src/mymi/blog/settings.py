@@ -8,6 +8,7 @@ import re
 import shlex
 import tomllib
 from typing import Any, Final
+import urllib.parse
 import zoneinfo
 
 from mymi import errors
@@ -102,6 +103,13 @@ def find_line(root: pathlib.Path, name: str) -> int:
     """Returns the line of a setting, or 1 if it isn't there."""
     text = (root / FILE_NAME).read_text("utf-8")
     match = re.search(rf"^[ \t]*{re.escape(name)}[ \t]*=", text, re.MULTILINE)
+    return text.count("\n", 0, match.start()) + 1 if match else 1
+
+
+def find_address(root: pathlib.Path, address: str) -> int:
+    """Returns the line that has an address in quotes, or 1."""
+    text = (root / FILE_NAME).read_text("utf-8")
+    match = re.search(f"[\"']{re.escape(address)}[\"']", text)
     return text.count("\n", 0, match.start()) + 1 if match else 1
 
 
@@ -219,7 +227,12 @@ def _count(name: str, value: object) -> int:
 
 def _site(name: str, value: object) -> str:
     text = _text(name, value)
-    if not _SITE.fullmatch(text):
+    try:
+        # It looks closer at names such as [::1].
+        name_is_fine = bool(urllib.parse.urlsplit(text).hostname)
+    except ValueError:
+        name_is_fine = False
+    if not name_is_fine or not _SITE.fullmatch(text):
         raise _WrongError(
             f"'{name}' has to be an address such as 'https://example.com', "
             f"with nothing after the name, not {text!r}"
