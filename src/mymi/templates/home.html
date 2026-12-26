@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="{{ config.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ config.title }}</title>
+  {% if config.description %}
+  <meta name="description" content="{{ config.description }}">
+  {% endif %}
+  {# No icon yet. Without this line, browsers ask for one and get a 404. #}
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/layout.css">
+  <link rel="stylesheet" href="/static/themes/{{ config.theme }}.css">
+</head>
+<body>
+  <main>
+    {% if config.tagline or config.description %}
+    <p class="tagline">{{ config.tagline or config.description }}</p>
+    {% endif %}
+    <h1>{{ config.title }}</h1>
+    {% if config.intro %}
+    <p>{{ config.intro }}</p>
+    {% endif %}
+  </main>
+</body>
+</html>

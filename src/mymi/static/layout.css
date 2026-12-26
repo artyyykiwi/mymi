@@ -1,0 +1,26 @@
+/* What all themes share. Colours, fonts and shapes come from the theme. */
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 16px/1.6 var(--font);
+}
+
+main {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 40px 24px;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  margin: 48px 0 24px;
+  font-size: 40px;
+  line-height: 1.2;
+}
+
+.tagline {
+  margin: 0;
+  color: var(--quiet);
+}

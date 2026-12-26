@@ -1,0 +1,94 @@
+[project]
+name = "mymi-blog"
+version = "0.1.0"
+description = "A simple way to create a blog. Write in Markdown, pick a theme."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "artykiwi" }]
+keywords = ["blog", "htmx", "litestar", "markdown", "themes"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Web Environment",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: WWW/HTTP :: Dynamic Content :: News/Diary",
+    "Typing :: Typed",
+]
+dependencies = [
+    "jinja2>=3.1,<4",
+    "litestar>=2.25,<3",
+    "uvicorn>=0.58,<1",
+]
+
+[project.scripts]
+mymi = "mymi.cli:main"
+
+[project.urls]
+Repository = "https://github.com/artyyykiwi/mymi"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29",
+    "mypy>=2.5",
+    "pytest>=9.2",
+    "ruff>=0.17",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "mymi"
+
+[tool.ruff]
+line-length = 79
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812",  # The formatter adds commas already. The two disagree.
+    "CPY001",  # LICENSE covers every file.
+    "EM",      # A message is easier to find where the error is raised.
+    "TRY003",  # The same: messages here are the point of the error.
+]
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 72
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.isort]
+force-single-line = true
+single-line-exclusions = ["typing", "collections.abc"]
+force-sort-within-sections = true
+
+[tool.ruff.lint.per-file-ignores]
+"src/mymi/cli.py" = ["T201"]  # Printing is what a command does.
+"tests/*" = [
+    "D103",     # The name of a test is a sentence already.
+    "PLR2004",  # A number in a test is clearer than its name.
+    "S101",     # Tests are made of asserts.
+    "S603",     # The tests start mymi itself, nothing from outside.
+]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"  # The oldest supported version.
+files = ["src", "tests"]
+
+[tool.pytest]
+minversion = "9.2"
+strict = true
+testpaths = ["tests"]
+filterwarnings = ["error"]
