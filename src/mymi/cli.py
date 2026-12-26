@@ -12,7 +12,7 @@ import uvicorn
 
 from mymi import app
 from mymi import errors
-from mymi import settings
+from mymi import site
 from mymi import starter
 
 
@@ -73,10 +73,17 @@ def _serve(options: argparse.Namespace) -> None:
     host = options.host or os.environ.get("HOST") or "127.0.0.1"
     port = _number("--port", options.port, "PORT", 8000, highest=65535)
     workers = _number("--workers", options.workers, "WEB_CONCURRENCY", 1)
-    # Every process reads the blog for itself. Reading it here first
-    # turns a mistake into one line, before any of them starts.
-    settings.load(options.folder, os.environ)
+    blog = site.read(options.folder, os.environ)
+    if _report(blog):
+        raise SystemExit(1)
     _try_address(host, port)
+    if workers == 1:
+        # Without the number, uvicorn would read WEB_CONCURRENCY itself,
+        # and stop if it is empty.
+        uvicorn.run(app.create_app(blog), host=host, port=port, workers=1)
+        return
+    # Every process reads the blog for itself. Reading it here first
+    # shows mistakes once, before any of them starts.
     os.environ[app.ROOT_VARIABLE] = str(options.folder.resolve())
     uvicorn.run(
         "mymi.app:create_app",
@@ -85,6 +92,13 @@ def _serve(options: argparse.Namespace) -> None:
         port=port,
         workers=workers,
     )
+
+
+def _report(blog: site.Site) -> int:
+    """Prints all mistakes, and returns the number of errors."""
+    for problem in blog.library.problems:
+        print(problem, file=sys.stderr)
+    return sum(problem.kind == "error" for problem in blog.library.problems)
 
 
 def _try_address(host: str, port: int) -> None:

@@ -5,8 +5,8 @@ post, and your pictures. mymi turns that folder into a website. There is
 no database, and nothing is loaded from other sites.
 
 > [!NOTE]
-> mymi is being built right now. So far you can start a blog and see its
-> first page. Posts are next.
+> mymi is being built right now. So far it shows posts and topics.
+> Formulas and diagrams are next.
 
 ## Start
 

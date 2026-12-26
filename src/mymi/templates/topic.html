@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "listing.html" import entries, topics as topic_links %}
+
+{% block title %}{{ tag }} - {{ config.title }}{% endblock %}
+
+{% block main %}
+<h1 class="band">{{ tag }}</h1>
+<section id="posts">
+  {{ topic_links(topics, tag) }}
+  {{ entries(listing) }}
+</section>
+{% endblock %}

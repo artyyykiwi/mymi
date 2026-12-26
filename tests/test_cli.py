@@ -165,7 +165,7 @@ def test_serve_shows_the_blog_and_stops_with_ctrl_c(
     blog: pathlib.Path, workers: str
 ) -> None:
     with serving(blog, "--workers", workers) as (process, address):
-        assert "<h1>my blog</h1>" in httpx.get(address).text
+        assert ">my blog</h1>" in httpx.get(address).text
         process.send_signal(signal.SIGINT)
         process.wait(timeout=10)
 
@@ -200,12 +200,7 @@ def test_serve_listens_on_this_computer_only(
     blog: pathlib.Path, started: dict[str, object]
 ) -> None:
     assert cli.main(["serve", str(blog)]) == 0
-    assert started == {
-        "factory": True,
-        "host": "127.0.0.1",
-        "port": 8000,
-        "workers": 1,
-    }
+    assert started == {"host": "127.0.0.1", "port": 8000, "workers": 1}
 
 
 def test_options_win_over_variables(

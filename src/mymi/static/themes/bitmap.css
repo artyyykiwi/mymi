@@ -1,7 +1,30 @@
 :root {
   color-scheme: light;
+  --font: VT323, ui-monospace, monospace;
+  --mono: "Fira Code", ui-monospace, monospace;
   --page: #E4DFFF;
   --text: #1A1446;
   --quiet: #1A1446;
-  --font: VT323, ui-monospace, monospace;
+  --line: #1A1446;
+  --search-line: #1A1446;
+  --link: #1A1446;
+  --link-hover: #1A1446;
+  --focus: #1A1446;
+  --date: #1A1446;
+  --topic: #1A1446;
+  --found: #E4DFFF;
+  --found-back: #1A1446;
+  --chosen: #1A1446;
+  --chosen-text: #E4DFFF;
+  --active: #1A1446;
+  --active-text: #E4DFFF;
+  --mistake: #1A1446;
+  --code-word: #1A1446;
+  --code-text: #1A1446;
+  --code-number: #1A1446;
+  --code-name: #1A1446;
+  --box: #1A1446;
+  --edge: #1A1446;
+  --arrow: #1A1446;
+  --edge-words: #1A1446;
 }

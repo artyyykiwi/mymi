@@ -1,7 +1,30 @@
 :root {
   color-scheme: light;
+  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --mono: "Fira Code", ui-monospace, monospace;
   --page: #FFFFFF;
   --text: #1B1B1B;
   --quiet: #666666;
-  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --line: #D4D4D4;
+  --search-line: #1B1B1B;
+  --link: #17663F;
+  --link-hover: #1B1B1B;
+  --focus: #17663F;
+  --date: #666666;
+  --topic: #666666;
+  --found: #1B1B1B;
+  --found-back: #FFE58A;
+  --chosen: #1B1B1B;
+  --chosen-text: #FFFFFF;
+  --active: #17663F;
+  --active-text: #FFFFFF;
+  --mistake: #B3261E;
+  --code-word: #8A2B6E;
+  --code-text: #17663F;
+  --code-number: #8A4B00;
+  --code-name: #1F4E9C;
+  --box: #1B1B1B;
+  --edge: #666666;
+  --arrow: #1B1B1B;
+  --edge-words: #17663F;
 }

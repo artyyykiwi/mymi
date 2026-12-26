@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "listing.html" import log %}
+
+{% block title %}{{ post.header.title }} - {{ config.title }}{% endblock %}
+
+{% block head %}
+  <meta name="description" content="{{ post.summary }}">
+{% endblock %}
+
+{% block main %}
+<article>
+  <header class="headline band">
+    <p class="log">{{ log(post) }}</p>
+    <h1>{{ post.header.title }}</h1>
+  </header>
+  <div class="columns band">
+    <aside class="side">
+      {% if config.avatar %}
+      <img src="/files/{{ config.avatar | urlencode }}" alt="" width="96" height="96">
+      {% endif %}
+      {% if post.header.author or config.author %}
+      <p>{{ post.header.author or config.author }}</p>
+      {% endif %}
+      <p>{{ post.document.minutes }} min to read</p>
+      {% if post.header.updated %}
+      <p>updated <time datetime="{{ post.header.updated.isoformat() }}">{{ post.header.updated | day }}</time></p>
+      {% endif %}
+      {% set parts = post.document.headings | selectattr("level", "equalto", 2) | list %}
+      {% if post.header.toc and parts %}
+      <nav aria-label="parts of this post">
+        <ul>
+          {% for part in parts %}
+          <li><a href="#{{ part.id }}">{{ part.text }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+      {% endif %}
+    </aside>
+    <div class="text">
+{{ post.document.html | safe }}
+    </div>
+  </div>
+  <footer class="columns band">
+    <div class="end">
+      {% if post.header.tags %}
+      <p class="links">
+        {% for tag in post.header.tags %}
+        <a href="{{ tag | topic }}">{{ tag }}</a>
+        {% endfor %}
+      </p>
+      {% endif %}
+      {% if following %}
+      <p>next: <a href="{{ following.address }}">{{ following.header.title }}</a></p>
+      {% endif %}
+    </div>
+  </footer>
+</article>
+{% endblock %}

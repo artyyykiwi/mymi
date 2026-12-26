@@ -1,26 +1,427 @@
 /* What all themes share. Colours, fonts and shapes come from the theme. */
 
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   background: var(--page);
   color: var(--text);
-  font: 16px/1.6 var(--font);
+  font: 16px/1.75 var(--font);
+  overflow-wrap: break-word;
 }
 
-main {
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 40px 24px;
-  overflow-wrap: anywhere;
+a {
+  color: var(--link);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--link-hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* A band is as wide as the page. Its content is not. */
+.band {
+  padding-inline: max(20px, calc(50% - 570px));
+}
+
+.skip {
+  position: absolute;
+  left: 20px;
+  top: -60px;
+}
+
+.skip:focus {
+  top: 8px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 26px;
+  padding-top: 36px;
+}
+
+.top p {
+  margin: 0;
+}
+
+.top nav {
+  display: flex;
+  gap: 26px;
+}
+
+.tagline {
+  color: var(--quiet);
 }
 
 h1 {
-  margin: 48px 0 24px;
+  margin-block: 56px 32px;
   font-size: 40px;
   line-height: 1.2;
 }
 
-.tagline {
+.date {
+  color: var(--date);
+}
+
+.topic,
+a.topic {
+  color: var(--topic);
+}
+
+a.topic:not(:hover) {
+  text-decoration: none;
+}
+
+/* Home page */
+
+.about {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 40px;
+  align-items: center;
+  margin-bottom: 64px;
+}
+
+.about img {
+  display: block;
+}
+
+.about > :only-child {
+  grid-column: 1 / -1;
+}
+
+.about p {
   margin: 0;
+}
+
+.intro {
+  font-size: 1.375em;
+  line-height: 1.45;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.topics a {
+  padding: 8px 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.topics a:hover {
+  text-decoration: underline;
+}
+
+.topics a[aria-current] {
+  background: var(--chosen);
+  color: var(--chosen-text);
+}
+
+.posts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: grid;
+  grid-template:
+    "date topic" auto
+    "date title" auto
+    "date summary" auto / 240px 1fr;
+  column-gap: 40px;
+  padding-block: 28px;
+}
+
+.entry .date {
+  grid-area: date;
+}
+
+.entry .topic {
+  grid-area: topic;
+  justify-self: start;
+}
+
+.entry h2 {
+  grid-area: title;
+  margin: 0;
+  font-size: 1.375em;
+  line-height: 1.4;
+}
+
+.entry h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.entry h2 a:hover {
+  text-decoration: underline;
+}
+
+.entry p {
+  grid-area: summary;
+  margin: 0;
+}
+
+.more {
+  display: flex;
+  gap: 26px;
+  padding-block: 24px 64px;
+}
+
+/* A post */
+
+.headline {
+  margin-block: 56px 40px;
+}
+
+.headline p,
+.headline h1 {
+  margin: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 680px);
+  gap: 40px;
+}
+
+.side {
   color: var(--quiet);
+}
+
+.side p {
+  margin: 0;
+}
+
+.side ul {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side li {
+  margin-bottom: 8px;
+  line-height: 1.4;
+}
+
+.text > :first-child {
+  margin-top: 0;
+}
+
+.text h2,
+.text h3 {
+  margin: 56px 0 16px;
+  line-height: 1.3;
+}
+
+.text h2 {
+  font-size: 1.625em;
+}
+
+.text h3 {
+  font-size: 1.25em;
+}
+
+.anchor {
+  color: var(--quiet);
+  text-decoration: none;
+  opacity: 0;
+}
+
+:is(h2, h3):hover .anchor,
+.anchor:focus {
+  opacity: 1;
+}
+
+.text :is(p, ul, ol, dl, aside, figure, blockquote, .table) {
+  margin-block: 0 24px;
+}
+
+.text li > ul,
+.text li > ol {
+  margin-bottom: 0;
+}
+
+.text dd {
+  margin-left: 24px;
+}
+
+.contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.text blockquote,
+.note {
+  margin-inline: 0;
+  padding-left: 20px;
+  border-left: 2px solid var(--line);
+}
+
+.note > :last-child {
+  margin-bottom: 0;
+}
+
+.note .note-title {
+  margin-bottom: 4px;
+  color: var(--topic);
+  font-weight: 700;
+}
+
+.note-warning .note-title,
+.note-caution .note-title {
+  color: var(--mistake);
+}
+
+.code {
+  margin-inline: 0;
+}
+
+.code figcaption {
+  display: flex;
+  justify-content: space-between;
+  color: var(--quiet);
+}
+
+pre,
+code {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+
+:not(pre) > code {
+  color: var(--code-text);
+}
+
+pre {
+  margin: 0;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+.code pre {
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+}
+
+.mistake {
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  border: 1px solid var(--mistake);
+  overflow-x: auto;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 8px 20px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+hr {
+  margin: 40px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.footnotes {
+  color: var(--quiet);
+}
+
+.footnotes p {
+  margin: 0;
+}
+
+.end {
+  grid-column: 2;
+  padding-block: 24px 64px;
+}
+
+.end p {
+  margin-block: 0 16px;
+}
+
+/* Code colours */
+
+.code :is(.k, .kc, .kd, .kn, .kp, .kr, .kt, .ow, .nt) {
+  color: var(--code-word);
+}
+
+.code :is(.s, .sa, .sb, .sc, .dl, .sd, .s2, .se, .sh, .si, .sx, .sr, .s1, .ss) {
+  color: var(--code-text);
+}
+
+.code :is(.m, .mb, .mf, .mh, .mi, .il, .mo) {
+  color: var(--code-number);
+}
+
+.code :is(.nf, .fm, .nc, .nd, .na) {
+  color: var(--code-name);
+}
+
+.code :is(.c, .ch, .cm, .cp, .cpf, .c1, .cs) {
+  color: var(--quiet);
+}
+
+@media (max-width: 760px) {
+  .about,
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .about img {
+    width: 160px;
+  }
+
+  .entry {
+    grid-template:
+      "date topic" auto
+      "title title" auto
+      "summary summary" auto / auto 1fr;
+    column-gap: 10px;
+  }
+
+  .end {
+    grid-column: 1;
+  }
 }

@@ -21,6 +21,10 @@ classifiers = [
 dependencies = [
     "jinja2>=3.1,<4",
     "litestar>=2.25,<3",
+    "markdown-it-py>=4.4,<5",
+    "mdit-py-plugins>=0.8,<0.9",
+    "pygments>=2.21,<3",
+    "pyyaml>=6,<7",
     "uvicorn>=0.58,<1",
 ]
 
@@ -86,6 +90,10 @@ force-sort-within-sections = true
 strict = true
 python_version = "3.12"  # The oldest supported version.
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["pygments.*", "yaml.*"]
+ignore_missing_imports = true  # They come without types.
 
 [tool.pytest]
 minversion = "9.2"

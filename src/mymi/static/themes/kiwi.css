@@ -1,7 +1,30 @@
 :root {
   color-scheme: dark;
+  --font: "M PLUS 1 Code", ui-monospace, monospace;
+  --mono: "Fira Code", ui-monospace, monospace;
   --page: #13263A;
   --text: #EEE9DA;
   --quiet: #9FB4BD;
-  --font: "M PLUS 1 Code", ui-monospace, monospace;
+  --line: #41607A;
+  --search-line: #7FB58A;
+  --link: #93CDA0;
+  --link-hover: #F3E6C4;
+  --focus: #F3E6C4;
+  --date: #9FB4BD;
+  --topic: #E3A45C;
+  --found: #13263A;
+  --found-back: #F3E6C4;
+  --chosen: #7FB58A;
+  --chosen-text: #13263A;
+  --active: #E3A45C;
+  --active-text: #13263A;
+  --mistake: #F0A08C;
+  --code-word: #E3A45C;
+  --code-text: #93CDA0;
+  --code-number: #F3E6C4;
+  --code-name: #93CDA0;
+  --box: #93CDA0;
+  --edge: #9FB4BD;
+  --arrow: #F3E6C4;
+  --edge-words: #E3A45C;
 }

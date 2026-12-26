@@ -1,26 +1,42 @@
-<!doctype html>
-<html lang="{{ config.language }}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ config.title }}</title>
-  {% if config.description %}
+{% extends "base.html" %}
+{% from "listing.html" import entries, topics as topic_links %}
+
+{% block head %}
+{% if config.description %}
   <meta name="description" content="{{ config.description }}">
-  {% endif %}
-  {# No icon yet. Without this line, browsers ask for one and get a 404. #}
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/layout.css">
-  <link rel="stylesheet" href="/static/themes/{{ config.theme }}.css">
-</head>
-<body>
-  <main>
-    {% if config.tagline or config.description %}
+{% endif %}
+{% endblock %}
+
+{% block corner %}
     <p class="tagline">{{ config.tagline or config.description }}</p>
+{% endblock %}
+
+{% block main %}
+<h1 class="name band">{{ config.title }}</h1>
+{% if config.avatar or config.intro or config.links %}
+<section class="about band">
+  {% if config.avatar %}
+  <img src="/files/{{ config.avatar | urlencode }}" alt="{{ config.avatar_alt }}" width="240" height="240">
+  {% endif %}
+  <div>
+    {% if listing.posts %}
+    <p class="log"><time class="date" datetime="{{ listing.posts[0].header.date.isoformat() }}">{{ listing.posts[0].header.date | day }}</time> <span class="topic">{{ config.author or config.title }}</span></p>
     {% endif %}
-    <h1>{{ config.title }}</h1>
     {% if config.intro %}
-    <p>{{ config.intro }}</p>
+    <p class="intro">{{ config.intro }}</p>
     {% endif %}
-  </main>
-</body>
-</html>
+    {% if config.links %}
+    <ul class="links">
+      {% for link in config.links %}
+      <li><a href="{{ link.url }}">{{ link.title }}</a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+<section id="posts">
+  {{ topic_links(topics, "") }}
+  {{ entries(listing) }}
+</section>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% macro log(post) %}
+<time class="date" datetime="{{ post.header.date.isoformat() }}">{{ post.header.date | day }}</time>
+{% if post.header.tags %}
+<a class="topic" href="{{ post.header.tags[0] | topic }}">{{ post.header.tags[0] }}</a>
+{% endif %}
+{% endmacro %}
+
+{% macro topics(all, chosen) %}
+{% if all %}
+<nav class="topics band" aria-label="topics">
+  <a href="/#posts"{% if not chosen %} aria-current="true"{% endif %}>all</a>
+  {% for tag in all %}
+  <a href="{{ tag | topic }}"{% if tag == chosen %} aria-current="true"{% endif %}>{{ tag }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% endmacro %}
+
+{% macro entries(listing) %}
+<ol class="posts">
+  {% for post in listing.posts %}
+  <li class="entry band">
+    {{ log(post) }}
+    <h2><a href="{{ post.address }}">{{ post.header.title }}</a></h2>
+    <p>{{ post.summary }}</p>
+  </li>
+  {% endfor %}
+</ol>
+{% if listing.newer or listing.older %}
+<nav class="more band" aria-label="more posts">
+  {% if listing.newer %}<a href="{{ listing.newer }}">newer posts</a>{% endif %}
+  {% if listing.older %}<a href="{{ listing.older }}">older posts</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}

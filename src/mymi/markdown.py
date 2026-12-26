@@ -1,0 +1,353 @@
+"""Turns the Markdown of a post into HTML, and collects mistakes."""
+
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
+import html
+import re
+import textwrap
+from typing import Any, Final, Literal, Protocol
+import urllib.parse
+
+import markdown_it
+from markdown_it import renderer
+from markdown_it.rules_core import state_core
+from markdown_it.token import Token
+from markdown_it.utils import OptionsDict
+from mdit_py_plugins import deflist
+from mdit_py_plugins import footnote
+from mdit_py_plugins import tasklists
+
+from mymi import errors
+from mymi import fences
+from mymi import models
+
+_WORDS_PER_MINUTE: Final = 225
+_SUMMARY_LENGTH: Final = 160
+_NOTE: Final = re.compile(
+    r"\[!(note|tip|important|warning|caution)\](?:\s+(.*))?", re.IGNORECASE
+)
+_LINKED_HEADINGS: Final = ("h2", "h3")
+
+type _Env = MutableMapping[str, Any]
+
+type Draw = Callable[[fences.Fence], models.Drawing]
+"""Turns a code block into HTML. Raises `errors.MistakeError`."""
+
+
+class Places(Protocol):
+    """Knows where links and pictures of a post lead."""
+
+    def link(self, target: str) -> str:
+        """Returns the address, or raises `errors.MistakeError`."""
+
+    def picture(self, target: str) -> str:
+        """Returns the address, or raises `errors.MistakeError`."""
+
+
+class Markdown:
+    """Reads the Markdown of posts."""
+
+    def __init__(
+        self, *, raw_html: bool, code: Draw, drawings: Mapping[str, Draw]
+    ) -> None:
+        """Sets up the parser.
+
+        Args:
+            raw_html: Whether HTML in a post stays HTML.
+            code: Draws code blocks.
+            drawings: Draws code blocks in these languages instead.
+        """
+        self._code = code
+        self._drawings = drawings
+        parser = markdown_it.MarkdownIt(
+            "commonmark", {"html": raw_html}, renderer_cls=_Renderer
+        )
+        parser.enable(["table", "strikethrough"])
+        parser.use(footnote.footnote_plugin, inline=False)
+        parser.use(deflist.deflist_plugin)
+        parser.use(tasklists.tasklists_plugin)
+        parser.core.ruler.before("inline", "notes", _find_notes)
+        self._parser = parser
+
+    def read(
+        self, text: str, first_line: int, address: str, places: Places
+    ) -> models.Document:
+        """Reads one post.
+
+        Args:
+            text: The Markdown.
+            first_line: The line of the file that the text starts at.
+            address: The full address of the post, for feed readers.
+            places: Knows the other pages and pictures of the blog.
+        """
+        env: dict[str, Any] = {}
+        parsed = self._parser.parse(text, env)
+        reader = _Reader(text.splitlines(), places, self._code, self._drawings)
+        reader.read(parsed)
+        words = len(" ".join(reader.prose).split())
+        render = self._parser.renderer.render
+        options = self._parser.options
+        return models.Document(
+            html=str(render(parsed, options, env)),
+            feed=str(render(parsed, options, {**env, "address": address})),
+            text=" ".join(" ".join(reader.prose + reader.code).split()),
+            summary=textwrap.shorten(
+                " ".join(reader.paragraphs), _SUMMARY_LENGTH, placeholder="…"
+            ),
+            minutes=max(1, round(words / _WORDS_PER_MINUTE)),
+            headings=tuple(reader.headings),
+            links=tuple(
+                models.Link(line=first_line + line, href=href)
+                for line, href in reader.links
+            ),
+            drawing=reader.drawing,
+            problems=tuple(
+                (first_line + line, kind, message)
+                for line, kind, message in reader.problems
+            ),
+        )
+
+
+class _Reader:
+    """Walks through a parsed post once, before it becomes HTML.
+
+    Line numbers in here start at 0 with the first line of the text.
+    """
+
+    def __init__(
+        self,
+        lines: Sequence[str],
+        places: Places,
+        code: Draw,
+        drawings: Mapping[str, Draw],
+    ) -> None:
+        self.prose: list[str] = []
+        self.paragraphs: list[str] = []
+        self.code: list[str] = []
+        self.headings: list[models.Heading] = []
+        self.links: list[tuple[int, str]] = []
+        self.drawing = ""
+        self.problems: list[tuple[int, Literal["error", "warning"], str]] = []
+        self._lines = lines
+        self._places = places
+        self._draw_code = code
+        self._drawings = drawings
+
+    def read(self, parsed: Sequence[Token]) -> None:
+        before = None
+        for token in parsed:
+            if token.type in {"fence", "code_block"}:
+                self._read_fence(token)
+            elif token.type == "inline":
+                text = self._read_inline(token)
+                self.prose.append(text)
+                if before and before.type == "paragraph_open":
+                    self.paragraphs.append(text)
+                if before and before.tag in _LINKED_HEADINGS:
+                    self._add_heading(before, text)
+            before = token
+
+    def _add_heading(self, token: Token, text: str) -> None:
+        name = re.sub(r"[^\w\s-]", "", text.lower())
+        name = re.sub(r"\s+", "-", name.strip()) or "part"
+        taken = {heading.id for heading in self.headings}
+        address, number = name, 1
+        while address in taken:
+            number += 1
+            address = f"{name}-{number}"
+        token.attrs["id"] = address
+        self.headings.append(
+            models.Heading(level=int(token.tag[1]), id=address, text=text)
+        )
+
+    def _read_fence(self, token: Token) -> None:
+        start, end = token.map or (0, 0)
+        text = token.content
+        try:
+            fence = fences.parse(token.info, text)
+            draw = self._drawings.get(fence.language)
+            drawing = (draw or self._draw_code)(fence)
+            if draw is None:
+                self.code.append(text)
+            elif not self.drawing:
+                self.drawing = drawing.html
+        except errors.MistakeError as error:
+            self.problems.append((start + error.line, "error", str(error)))
+            source = f"<pre><code>{html.escape(text)}</code></pre>\n"
+            drawing = models.Drawing(
+                html=f'<div class="mistake">{source}</div>\n', feed=source
+            )
+        for warning in drawing.warnings:
+            self.problems.append((start, "warning", warning))
+        last = self._lines[end - 1].strip("> \t") if end - 1 > start else ""
+        if token.type == "fence" and not last.startswith(token.markup):
+            message = (
+                "this code block has no end. Add a line with "
+                f"{token.markup} below it"
+            )
+            self.problems.append((start, "error", message))
+        token.meta["drawing"] = drawing
+
+    def _read_inline(self, token: Token) -> str:
+        """Finds links and pictures, and returns the words."""
+        words = []
+        start, end = token.map or (0, 0)
+        line = start
+        for child in token.children or []:
+            if child.type in {"softbreak", "hardbreak"}:
+                words.append(" ")
+            elif child.type == "link_open":
+                target = str(child.attrs["href"])
+                line = self._find_line(target, line, end)
+                child.attrs["href"] = self._resolve(
+                    self._places.link, target, line
+                )
+                self.links.append((line, str(child.attrs["href"])))
+            elif child.type == "image":
+                target = str(child.attrs["src"])
+                line = self._find_line(target, line, end)
+                child.attrs["src"] = self._resolve(
+                    self._places.picture, target, line
+                )
+            elif child.type in {"text", "code_inline"}:
+                words.append(child.content)
+        return "".join(words)
+
+    def _resolve(
+        self, find: Callable[[str], str], target: str, line: int
+    ) -> str:
+        try:
+            return find(urllib.parse.unquote(target))
+        except errors.MistakeError as error:
+            self.problems.append((line, "error", str(error)))
+            return target
+
+    def _find_line(self, target: str, start: int, end: int) -> int:
+        """Finds the line of something inside a paragraph.
+
+        The parser only knows the line where the paragraph starts.
+        """
+        for line in range(start, end):
+            if target in self._lines[line] or (
+                urllib.parse.unquote(target) in self._lines[line]
+            ):
+                return line
+        return start
+
+
+class _Renderer(renderer.RendererHTML):
+    """Writes HTML. The names of the methods are the names of tokens.
+
+    If `env` has an address, the HTML is for feed readers.
+    """
+
+    def fence(
+        self,
+        tokens: Sequence[Token],
+        idx: int,
+        options: OptionsDict,  # noqa: ARG002 - the parser gives it.
+        env: _Env,
+    ) -> str:
+        drawing: models.Drawing = tokens[idx].meta["drawing"]
+        return drawing.feed if "address" in env else drawing.html
+
+    def code_block(
+        self,
+        tokens: Sequence[Token],
+        idx: int,
+        options: OptionsDict,
+        env: _Env,
+    ) -> str:
+        return self.fence(tokens, idx, options, env)
+
+    def link_open(
+        self, tokens: Sequence[Token], idx: int, _: OptionsDict, env: _Env
+    ) -> str:
+        href = _expand(str(tokens[idx].attrs["href"]), env)
+        return f'<a href="{html.escape(href)}"{_title(tokens[idx])}>'
+
+    def image(
+        self,
+        tokens: Sequence[Token],
+        idx: int,
+        options: OptionsDict,  # noqa: ARG002 - the parser gives it.
+        env: _Env,
+    ) -> str:
+        token = tokens[idx]
+        source = html.escape(_expand(str(token.attrs["src"]), env))
+        words = html.escape(token.content)
+        return (
+            f'<img src="{source}" alt="{words}"{_title(token)} loading="lazy">'
+        )
+
+    def heading_close(
+        self, tokens: Sequence[Token], idx: int, _: OptionsDict, env: _Env
+    ) -> str:
+        # Before the end of a heading come its text and its start.
+        address = tokens[idx - 2].attrs.get("id")
+        link = ""
+        if address and "address" not in env:
+            name = html.escape(str(address))
+            link = (
+                f' <a class="anchor" href="#{name}" '
+                'aria-label="link to this part">#</a>'
+            )
+        return f"{link}</{tokens[idx].tag}>\n"
+
+    def table_open(self, *_: object) -> str:
+        return '<div class="table" tabindex="0"><table>\n'
+
+    def table_close(self, *_: object) -> str:
+        return "</table></div>\n"
+
+    def note_open(self, tokens: Sequence[Token], idx: int, *_: object) -> str:
+        note = tokens[idx]
+        return (
+            f'<aside class="note note-{note.info}">\n'
+            f'<p class="note-title">{html.escape(note.content)}</p>\n'
+        )
+
+    def note_close(self, *_: object) -> str:
+        return "</aside>\n"
+
+
+def _expand(address: str, env: _Env) -> str:
+    """Makes an address full for feed readers, which are elsewhere."""
+    if "address" not in env:
+        return address
+    return urllib.parse.urljoin(env["address"], address)
+
+
+def _title(token: Token) -> str:
+    title = token.attrs.get("title")
+    return f' title="{html.escape(str(title))}"' if title else ""
+
+
+def _find_notes(state: state_core.StateCore) -> None:
+    """Turns quotes that start with `[!NOTE]` into notes."""
+    found = state.tokens
+    index = 0
+    while index < len(found) - 2:
+        start, paragraph, inline = found[index : index + 3]
+        index += 1
+        if start.type != "blockquote_open" or inline.type != "inline":
+            continue
+        first, _, rest = inline.content.partition("\n")
+        match = _NOTE.fullmatch(first.strip())
+        if not match:
+            continue
+        end = next(
+            token
+            for token in found[index:]
+            if token.type == "blockquote_close" and token.level == start.level
+        )
+        start.type, end.type = "note_open", "note_close"
+        start.info = match[1].lower()
+        start.content = match[2] or start.info
+        if rest:
+            inline.content = rest
+            if inline.map:
+                inline.map = [inline.map[0] + 1, inline.map[1]]
+        else:
+            # The line with the kind of note was a paragraph of its own.
+            position = found.index(paragraph)
+            del found[position : position + 3]
