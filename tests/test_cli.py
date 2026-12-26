@@ -200,7 +200,8 @@ def test_serve_listens_on_this_computer_only(
     blog: pathlib.Path, started: dict[str, object]
 ) -> None:
     assert cli.main(["serve", str(blog)]) == 0
-    assert started == {"host": "127.0.0.1", "port": 8000, "workers": 1}
+    address = {"host": "127.0.0.1", "port": 8000}
+    assert started == {**address, "workers": 1, "server_header": False}
 
 
 def test_options_win_over_variables(
@@ -213,12 +214,13 @@ def test_options_win_over_variables(
     monkeypatch.setenv("WEB_CONCURRENCY", "3")
     assert cli.main(["serve", str(blog)]) == 0
     variables = {"host": "127.0.0.2", "port": 9000, "workers": 3}
-    assert started == {"factory": True, **variables}
+    always = {"factory": True, "server_header": False}
+    assert started == {**always, **variables}
 
     arguments = ["--host", "127.0.0.3", "--port", "9001", "--workers", "4"]
     assert cli.main(["serve", str(blog), *arguments]) == 0
     options = {"host": "127.0.0.3", "port": 9001, "workers": 4}
-    assert started == {"factory": True, **options}
+    assert started == {**always, **options}
 
 
 def test_a_taken_port_is_explained(

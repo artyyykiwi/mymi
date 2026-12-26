@@ -9,7 +9,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "artykiwi" }]
 keywords = ["blog", "htmx", "litestar", "markdown", "themes"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: Web Environment",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.12",
@@ -106,4 +106,8 @@ ignore_missing_imports = true  # They come without types.
 minversion = "9.2"
 strict = true
 testpaths = ["tests"]
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # mini-racer has to change this before Python 3.19, and not we.
+    "ignore:Due to '_pack_':DeprecationWarning",
+]

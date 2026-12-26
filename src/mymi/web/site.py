@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 import datetime as dt
+import hashlib
 import pathlib
 import re
 from typing import Final
@@ -23,6 +24,7 @@ from mymi.render import latex
 from mymi.render import letters
 from mymi.render import markdown
 from mymi.render import scenes
+from mymi.web import assets
 from mymi.web import pictures
 from mymi.web import themes
 
@@ -97,11 +99,25 @@ class Site:
         self._templates.filters["state"] = self._state
         self._templates.filters["topic"] = _topic
         self._templates.globals["config"] = config
+        self._templates.globals["assets"] = assets.find_root()
         self._templates.globals["count"] = _count
         self._templates.globals["draw_letters"] = letters.draw
         self._templates.globals["draw_night"] = scenes.draw_night
         self._templates.globals["draw_waves"] = scenes.draw_waves
+        self._templates.globals["custom_css"] = self._find_custom_css()
         self._templates.globals["theme"] = self._theme
+
+    def _find_custom_css(self) -> str:
+        """Returns the address of the own styles, if there are any.
+
+        It changes with the file, so nobody sees old styles.
+        """
+        if not self.config.custom_css:
+            return ""
+        path = self.root / settings.STATIC / self.config.custom_css
+        version = hashlib.sha256(path.read_bytes()).hexdigest()[:10]
+        name = urllib.parse.quote(self.config.custom_css)
+        return f"/files/{name}?v={version}"
 
     @property
     def problems(self) -> tuple[models.Problem, ...]:
@@ -266,6 +282,10 @@ class Site:
     def broken(self) -> str:
         """Returns the page for a mistake in mymi itself."""
         return self._render("broken.html")
+
+    def describe_size(self) -> str:
+        """Returns the number of visible posts, such as `5 posts`."""
+        return _count(len(self._visible()), "post")
 
     def _visible(self) -> tuple[models.Post, ...]:
         return self.library.visible(self.clock())

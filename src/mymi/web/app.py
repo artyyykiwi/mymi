@@ -1,14 +1,16 @@
 """The web application: which address shows what."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 import contextlib
 import logging
 import os
 import pathlib
+import re
 from typing import Annotated, Any, Final
 
 import litestar
+from litestar import datastructures
 from litestar import di
 from litestar import exceptions
 from litestar import response
@@ -20,15 +22,25 @@ import litestar_htmx
 
 from mymi import errors
 from mymi.blog import settings
+from mymi.web import assets
+from mymi.web import delivery
 from mymi.web import dev
 from mymi.web import site
 
 ROOT_VARIABLE: Final = "MYMI_ROOT"
 """The environment variable that names the folder of the blog."""
 
-_STATIC: Final = pathlib.Path(__file__).parent / "static"
+_ONE_HOUR: Final = datastructures.CacheControlHeader(
+    public=True, max_age=60 * 60
+)
+_ONE_YEAR: Final = datastructures.CacheControlHeader(
+    public=True, max_age=365 * 24 * 60 * 60, immutable=True
+)
+_ALWAYS_ASK: Final = datastructures.CacheControlHeader(no_cache=True)
+_BROKEN: Final = 500
 _SEARCH_FIELD: Final = "search"
 """The `id` of the search form in the templates."""
+_SEARCH_PAGE: Final = re.compile(r"https?://[^/]+/search(\?|$)")
 _LOGGER: Final = logging.getLogger("mymi")
 
 _Blog = di.NamedDependency[site.Site]
@@ -75,8 +87,8 @@ def search(
     answer = _answer(blog.find(words, page, part=part))
     if part and request.htmx.trigger == _SEARCH_FIELD:
         # A search is one step for the "back" button, and not many.
-        before = request.htmx.current_url_abs_path or ""
-        name = "Replace" if before.startswith("/search") else "Push"
+        before = request.headers.get("hx-current-url", "")
+        name = "Replace" if _SEARCH_PAGE.match(before) else "Push"
         answer.headers[f"HX-{name}-Url"] = site.find_address(words)
     return answer
 
@@ -108,7 +120,11 @@ def picture(blog: _Blog, name: FromPath[str]) -> litestar.Response[bytes]:
     found = None
     if name.endswith(".png"):
         found = blog.picture(name.removesuffix(".png"))
-    return litestar.Response(_found(found), media_type="image/png")
+    return litestar.Response(
+        _found(found),
+        media_type="image/png",
+        headers={"Cache-Control": _ONE_HOUR.to_header()},
+    )
 
 
 @litestar.get("/{slug:str}", sync_to_thread=False)
@@ -146,13 +162,24 @@ def _answer(page: str | None) -> litestar.Response[str]:
     )
 
 
+@litestar.get(
+    "/health",
+    media_type=litestar.MediaType.TEXT,
+    sync_to_thread=False,
+    response_headers={"Cache-Control": "no-store"},
+)
+def health(blog: _Blog) -> str:
+    """Says that the blog is running, to programs that watch it."""
+    return f"ok, {blog.describe_size()}"
+
+
 def _found[Found](found: Found | None) -> Found:
     if found is None:
         raise exceptions.NotFoundException
     return found
 
 
-def create_app(blog: site.Site | None = None) -> litestar.Litestar:
+def create_app(blog: site.Site | None = None) -> types.ASGIApp:
     """Makes the application that shows a blog.
 
     An ASGI server can call this without arguments, for example with
@@ -170,7 +197,7 @@ def create_app(blog: site.Site | None = None) -> litestar.Litestar:
     return _create(lambda: found)
 
 
-def create_preview(workshop: dev.Workshop) -> litestar.Litestar:
+def create_preview(workshop: dev.Workshop) -> types.ASGIApp:
     """Makes the application for writing, with pages that reload."""
 
     @litestar.get("/dev/changes")
@@ -185,15 +212,26 @@ def create_preview(workshop: dev.Workshop) -> litestar.Litestar:
             yield
             workshop.close()
 
-    return _create(lambda: workshop.blog, [changes], [watch])
+    return _create(
+        lambda: workshop.blog, [changes], [watch], files=_ALWAYS_ASK
+    )
 
 
 def _create(
     get_blog: Callable[[], site.Site],
     handlers: Sequence[types.ControllerRouterHandler] = (),
     lifespan: Sequence[_Lifespan] = (),
-) -> litestar.Litestar:
-    """Puts the routes and the error pages together."""
+    *,
+    files: datastructures.CacheControlHeader = _ONE_HOUR,
+) -> types.ASGIApp:
+    """Puts the routes and the error pages together.
+
+    Args:
+        get_blog: Returns the blog as it is right now.
+        handlers: More routes.
+        lifespan: What runs next to the application.
+        files: How long browsers keep the pictures of the blog.
+    """
 
     def provide_blog() -> site.Site:
         return get_blog()
@@ -210,14 +248,22 @@ def _create(
     def show_broken(
         request: litestar.Request[Any, Any, Any], error: Exception
     ) -> litestar.Response[str]:
-        if isinstance(error, exceptions.HTTPException):
+        if (
+            isinstance(error, exceptions.HTTPException)
+            and error.status_code < _BROKEN
+        ):
             # The visitor asked for something odd, and nothing broke.
             page = get_blog().missing(request.scope["path"])
-            return _page(page, error.status_code)
+            return _page(page, error.status_code, error.headers)
         _LOGGER.error("%s broke", request.url.path, exc_info=error)
-        return _page(get_blog().broken(), 500)
+        return _page(get_blog().broken(), _BROKEN)
 
-    return litestar.Litestar(
+    # A name that is too long for the disk, or has a zero byte in it.
+    no_such_file: types.ExceptionHandlersMap = {
+        exceptions.InternalServerException: show_missing,
+        ValueError: show_missing,
+    }
+    application = litestar.Litestar(
         route_handlers=[
             home,
             topic,
@@ -227,9 +273,19 @@ def _create(
             sitemap,
             robots,
             picture,
-            static_files.create_static_files_router("/static", [_STATIC]),
+            health,
             static_files.create_static_files_router(
-                "/files", [get_blog().root / settings.STATIC], name="files"
+                assets.find_root(),
+                [assets.FOLDER],
+                cache_control=_ONE_YEAR,
+                exception_handlers=no_such_file,
+            ),
+            static_files.create_static_files_router(
+                "/files",
+                [get_blog().root / settings.STATIC],
+                name="files",
+                cache_control=files,
+                exception_handlers=no_such_file,
             ),
             *handlers,
         ],
@@ -242,6 +298,7 @@ def _create(
         lifespan=lifespan,
         openapi_config=None,
     )
+    return delivery.Delivery(application)
 
 
 def _read_blog() -> site.Site:
@@ -256,7 +313,12 @@ def _read_blog() -> site.Site:
     return blog
 
 
-def _page(text: str, status: int) -> litestar.Response[str]:
+def _page(
+    text: str, status: int, headers: Mapping[str, str] | None = None
+) -> litestar.Response[str]:
     return litestar.Response(
-        text, status_code=status, media_type=litestar.MediaType.HTML
+        text,
+        status_code=status,
+        media_type=litestar.MediaType.HTML,
+        headers=headers,
     )

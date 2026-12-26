@@ -82,7 +82,13 @@ class _Pen:
         # Most titles need only the first file.
         for index, name in enumerate(self._files):
             if index == len(self._open):
-                font = ImageFont.truetype(_FONTS / name, self.size)
+                # The other layout needs a library that small servers
+                # don't have, and it joins letters such as "fi".
+                font = ImageFont.truetype(
+                    _FONTS / name,
+                    self.size,
+                    layout_engine=ImageFont.Layout.BASIC,
+                )
                 # A file without axes has only one weight.
                 with contextlib.suppress(OSError):
                     font.set_variation_by_axes([self._weight])
@@ -165,9 +171,7 @@ def _write(
     """Writes a line, and returns where it ends."""
     left, top = place
     for font, run in pen.split(text):
-        canvas.text(
-            (left, top), run, colour, font, features=["-calt", "-liga"]
-        )
+        canvas.text((left, top), run, colour, font)
         left += font.getlength(run)
     return left
 

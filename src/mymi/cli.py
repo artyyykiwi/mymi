@@ -152,7 +152,13 @@ def _serve(options: argparse.Namespace) -> None:
     if workers == 1:
         # Without the number, uvicorn would read WEB_CONCURRENCY itself,
         # and stop if it is empty.
-        uvicorn.run(app.create_app(blog), host=host, port=port, workers=1)
+        uvicorn.run(
+            app.create_app(blog),
+            host=host,
+            port=port,
+            workers=1,
+            server_header=False,
+        )
         return
     # Every process reads the blog for itself. Reading it here first
     # shows mistakes once, before any of them starts.
@@ -163,6 +169,7 @@ def _serve(options: argparse.Namespace) -> None:
         host=host,
         port=port,
         workers=workers,
+        server_header=False,
     )
 
 

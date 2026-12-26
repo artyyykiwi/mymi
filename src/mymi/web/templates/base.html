@@ -9,19 +9,19 @@
   {# No icon yet. Without this line, browsers ask for one and get a 404. #}
   <link rel="icon" href="data:,">
   {% block formulas %}{% endblock %}
-  <link rel="stylesheet" href="/static/fonts/fira-code.css">
-  <link rel="stylesheet" href="/static/layout.css">
-  <link rel="stylesheet" href="/static/themes/{{ config.theme }}.css">
-  {% if config.custom_css %}
-  <link rel="stylesheet" href="/files/{{ config.custom_css | urlencode }}">
+  <link rel="stylesheet" href="{{ assets }}/fonts/fira-code.css">
+  <link rel="stylesheet" href="{{ assets }}/layout.css">
+  <link rel="stylesheet" href="{{ assets }}/themes/{{ config.theme }}.css">
+  {% if custom_css %}
+  <link rel="stylesheet" href="{{ custom_css }}">
   {% endif %}
   {# No `eval`, and "back" always asks for the whole page. #}
   <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "historyCacheSize": 0, "includeIndicatorStyles": false, "refreshOnHistoryMiss": true}'>
-  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
-  <script src="/static/mymi.js" defer></script>
-  <script src="/static/vendor/alpine-csp-3.17.6.min.js" defer></script>
+  <script src="{{ assets }}/vendor/htmx-2.0.11.min.js" defer></script>
+  <script src="{{ assets }}/mymi.js" defer></script>
+  <script src="{{ assets }}/vendor/alpine-csp-3.17.6.min.js" defer></script>
   {% if preview %}
-  <script src="/static/dev.js" data-version="{{ preview.version }}" defer></script>
+  <script src="{{ assets }}/dev.js" data-version="{{ preview.version }}" defer></script>
   {% endif %}
 </head>
 <body>

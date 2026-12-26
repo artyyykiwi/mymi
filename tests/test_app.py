@@ -6,16 +6,18 @@ import pathlib
 import re
 from xml.etree import ElementTree as ET
 
-import litestar
 from litestar import testing
+from litestar import types
 from PIL import Image
 import pytest
 
 from mymi import errors
 from mymi.web import app
+from mymi.web import assets
 from mymi.web import site
 from mymi.web import themes
 
+STATIC = assets.find_root()
 NOW = dt.datetime(2026, 12, 26, 12, tzinfo=dt.UTC)
 
 
@@ -27,7 +29,7 @@ def write(root: pathlib.Path, name: str, header: str, body: str = "") -> None:
 
 def open_blog(
     root: pathlib.Path, now: dt.datetime | None = None
-) -> testing.TestClient[litestar.Litestar]:
+) -> testing.TestClient[types.ASGIApp]:
     """Returns a browser for the blog, at any time."""
     blog = site.read(root, {})
     assert not blog.library.problems
@@ -72,7 +74,7 @@ def test_the_home_page_shows_the_settings(blog: pathlib.Path) -> None:
     )
     with open_blog(blog) as client:
         page = client.get("/").text
-        assert client.get("/static/layout.css").status_code == 200
+        assert client.get(f"{STATIC}/layout.css").status_code == 200
         assert client.get("/files/mine.css").status_code == 200
     assert '<html lang="fr">' in page
     assert '<meta name="description" content="des notes">' in page
@@ -80,9 +82,9 @@ def test_the_home_page_shows_the_settings(blog: pathlib.Path) -> None:
     assert ">Salut.</p>" in page
     assert '<img src="/files/me.jpg" alt="moi"' in page
     assert '<a href="https://example.com">ailleurs</a>' in page
-    assert 'href="/static/layout.css"' in page
+    assert f'href="{STATIC}/layout.css"' in page
     # The styles of the owner come last, so that they win.
-    assert page.index("/files/mine.css") > page.index("/static/themes/")
+    assert page.index("/files/mine.css") > page.index(f"{STATIC}/themes/")
 
 
 def test_the_tagline_wins_over_the_description(blog: pathlib.Path) -> None:
@@ -108,9 +110,9 @@ def test_the_page_uses_only_the_chosen_theme(
             )
             assert asked.text == usual
             assert "set-cookie" not in asked.headers
-        styles = client.get(f"/static/themes/{theme}.css")
-    assert page.count("/static/themes/") == 1
-    assert f'href="/static/themes/{theme}.css"' in page
+        styles = client.get(f"{STATIC}/themes/{theme}.css")
+    assert page.count(f"{STATIC}/themes/") == 1
+    assert f'href="{STATIC}/themes/{theme}.css"' in page
     assert styles.headers["content-type"].startswith("text/css")
 
 
@@ -287,13 +289,13 @@ def test_only_pages_with_a_formula_load_the_styles_for_it(
 ) -> None:
     write(blog, "maths", "title: a\ndate: 2026-12-25", "$x$")
     with open_blog(blog) as client:
-        assert "/static/katex/katex.min.css" in client.get("/maths").text
+        assert f"{STATIC}/katex/katex.min.css" in client.get("/maths").text
         assert "katex" not in client.get("/hello").text
         assert "katex" not in client.get("/").text
-        styles = client.get("/static/katex/katex.min.css")
+        styles = client.get(f"{STATIC}/katex/katex.min.css")
         assert styles.status_code == 200
         for font in re.findall(r"fonts/[^)]+", styles.text):
-            assert client.get(f"/static/katex/{font}").status_code == 200
+            assert client.get(f"{STATIC}/katex/{font}").status_code == 200
 
 
 def test_the_ascii_theme_shows_letters_and_cards(blog: pathlib.Path) -> None:
@@ -578,7 +580,7 @@ def test_a_post_can_be_read_as_markdown(six: pathlib.Path) -> None:
         for accept in ("*/*", "text/html,*/*;q=0.8", "image/png", "strange"):
             page = client.get("/post-1", headers={"Accept": accept})
             assert "<h1>number 1</h1>" in page.text
-            assert page.headers["vary"] == "Accept"
+            assert page.headers["vary"] == "Accept, Accept-Encoding"
     for answer in (link, asked):
         assert answer.text == text
         assert answer.headers["content-type"] == "text/plain; charset=utf-8"

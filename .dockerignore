@@ -1,0 +1,8 @@
+# Only what the Dockerfile copies.
+*
+!LICENSE
+!README.md
+!pyproject.toml
+!uv.lock
+!src
+**/__pycache__

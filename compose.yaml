@@ -1,0 +1,12 @@
+# BLOG=./my-blog docker compose up --build --detach
+services:
+  blog:
+    build: .
+    image: mymi
+    # Only this computer can reach it. A web server in front does HTTPS.
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["${BLOG:-./my-blog}:/blog:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

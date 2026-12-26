@@ -39,6 +39,15 @@ def test_letters_without_a_font_are_left_out() -> None:
     assert draw("a🤖日") == draw("a")
 
 
+def test_pictures_are_the_same_on_every_computer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    here = draw("a file, a whole bot → done")
+    # Small servers don't have this library.
+    monkeypatch.setattr("PIL.ImageFont.core.HAVE_RAQM", False)
+    assert draw("a file, a whole bot → done") == here
+
+
 def test_long_titles_stay_on_the_picture() -> None:
     for title in ("word " * 200, "w" * 1000):
         with Image.open(io.BytesIO(draw(title))) as picture:
