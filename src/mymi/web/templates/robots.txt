@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /search
+
+Sitemap: {{ config.url }}/sitemap.xml

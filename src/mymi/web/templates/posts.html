@@ -1,0 +1,29 @@
+{# The search field, the topics and the posts. All of it works without htmx. #}
+{% from "listing.html" import entries, matches, topics as topic_links %}
+<section id="posts">
+  <form id="search" class="search band" action="/search" role="search" hx-get="/search" hx-trigger="submit, input changed delay:150ms from:find input" hx-target="#results" hx-select="#results" hx-select-oob="#count:innerHTML" hx-swap="outerHTML" hx-sync="this:replace">
+    <label for="query">search:</label>
+    <input id="query" name="q" type="search" value="{{ query }}" placeholder="type a word" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+  </form>
+  <div id="results">
+    {{ topic_links(topics, tag, query) }}
+    {% if listing.newer %}
+    <nav class="more band" aria-label="newer posts">
+      <a href="{{ listing.newer }}">newer posts</a>
+    </nav>
+    {% endif %}
+    {% if query and not listing.items %}
+    <p class="nothing band">nothing found for "{{ query }}". check the spelling, or pick a topic</p>
+    {% elif query %}
+    {{ matches(listing) }}
+    {% else %}
+    {{ entries(listing) }}
+    {% endif %}
+    {% if listing.older %}
+    <nav class="older more band" aria-label="older posts">
+      <a href="{{ listing.older }}" hx-get="{{ listing.older }}" hx-target="closest nav" hx-select=".posts, .older" hx-swap="outerHTML">older posts</a>
+    </nav>
+    {% endif %}
+  </div>
+  <p class="count band"><span id="count" role="status">{{ count(listing.count, "post") }}</span> <a href="/feed.xml">feed</a></p>
+</section>

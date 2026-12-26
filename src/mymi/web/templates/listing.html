@@ -7,30 +7,31 @@
 {% endif %}
 {% endmacro %}
 
-{% macro topics(all, chosen) %}
+{% macro topics(all, chosen, query) %}
 {% if all %}
-<nav class="topics band" aria-label="topics">
-  <a href="/#posts"{% if not chosen %} aria-current="true"{% endif %}>all</a>
+<nav class="topics band" aria-label="topics" hx-target="#posts" hx-swap="outerHTML" hx-push-url="true">
+  {# With an id, the keyboard stays on a link when htmx replaces it. #}
+  <a id="topic-0" href="/#posts" hx-get="/"{% if not chosen and not query %} aria-current="true"{% endif %}>all</a>
   {% for tag in all %}
-  <a href="{{ tag | topic }}"{% if tag == chosen %} aria-current="true"{% endif %}>{{ tag }}</a>
+  <a id="topic-{{ loop.index }}" href="{{ tag | topic }}" hx-get="{{ tag | topic }}"{% if tag == chosen %} aria-current="true"{% endif %}>{{ tag }}</a>
   {% endfor %}
 </nav>
 {% endif %}
 {% endmacro %}
 
-{% macro words(post) %}
+{% macro words(post, title, text) %}
 {{ log(post) }}
 <h2>
-  <a href="{{ post.address }}">{{ post.header.title }}</a>
+  <a href="{{ post.address }}">{{ title }}</a>
   {% if post | state %}<span class="state">{{ post | state }}</span>{% endif +%}
 </h2>
-<p>{{ post.summary }}</p>
+<p>{{ text }}</p>
 {% endmacro %}
 
 {% macro entries(listing) %}
 {% set cards = namespace(count=0) %}
 <ol class="posts">
-  {% for post in listing.posts %}
+  {% for post in listing.items %}
   {% if post.header.card and theme.cards %}
   {% set cards.count = cards.count + 1 %}
   {% set art = draw_letters(post.header.art, post.document.text) if theme.letters %}
@@ -38,22 +39,26 @@
     {% if art %}{{ big(art) }}{% endif +%}
     <div class="halves">
       <div>
-        {{ words(post) }}
+        {{ words(post, post.header.title, post.summary) }}
       </div>
       {{ post.document.drawing | safe }}
     </div>
   </li>
   {% else %}
   <li class="entry band">
-    {{ words(post) }}
+    {{ words(post, post.header.title, post.summary) }}
   </li>
   {% endif %}
   {% endfor %}
 </ol>
-{% if listing.newer or listing.older %}
-<nav class="more band" aria-label="more posts">
-  {% if listing.newer %}<a href="{{ listing.newer }}">newer posts</a>{% endif %}
-  {% if listing.older %}<a href="{{ listing.older }}">older posts</a>{% endif %}
-</nav>
-{% endif %}
+{% endmacro %}
+
+{% macro matches(listing) %}
+<ol class="posts">
+  {% for match in listing.items %}
+  <li class="entry band">
+    {{ words(match.post, match.title | found, match.text | found) }}
+  </li>
+  {% endfor %}
+</ol>
 {% endmacro %}

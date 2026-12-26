@@ -117,7 +117,7 @@ class Markdown:
         env: dict[str, Any] = {}
         parsed = self._parser.parse(text, env)
         reader = _Reader(
-            text.splitlines(),
+            text.split("\n"),
             places,
             self._code,
             self._drawings,

@@ -10,6 +10,7 @@ import urllib.parse
 from mymi import errors
 from mymi import models
 from mymi.blog import header
+from mymi.blog import search
 from mymi.render import markdown
 
 _PAGES: Final = (
@@ -51,20 +52,27 @@ class Library:
                 reverse=True,
             )
         )
+        self._index = search.Index(self._posts)
 
     def visible(self, now: dt.datetime) -> tuple[models.Post, ...]:
         """Returns the posts that may be seen now, newest first.
 
-        This is the only way to get posts. So no page can show a draft
-        by accident.
+        This and `search` are the only ways to get posts. So no page can
+        show a draft by accident.
         """
-        if self._everything:
-            return self._posts
-        return tuple(
-            post
-            for post in self._posts
-            if not post.header.draft and post.header.date <= now
-        )
+        return tuple(post for post in self._posts if self._shows(post, now))
+
+    def search(self, query: str, now: dt.datetime) -> list[search.Match]:
+        """Finds words in the posts that may be seen now, best first."""
+        return [
+            match
+            for match in self._index.find(query)
+            if self._shows(match.post, now)
+        ]
+
+    def _shows(self, post: models.Post, now: dt.datetime) -> bool:
+        live = not post.header.draft and post.header.date <= now
+        return live or self._everything
 
     def count(self, now: dt.datetime) -> tuple[int, int, int]:
         """Counts live posts, drafts and scheduled posts."""

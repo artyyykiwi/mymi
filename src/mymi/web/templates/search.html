@@ -1,0 +1,12 @@
+{% extends "part.html" if part else "base.html" %}
+
+{% block title %}{{ query or "search" }} - {{ config.title }}{% endblock %}
+
+{% block head %}
+  <meta name="robots" content="noindex">
+{% endblock %}
+
+{% block main %}
+<h1 class="unseen">posts</h1>
+{% block posts %}{% include "posts.html" %}{% endblock %}
+{% endblock %}

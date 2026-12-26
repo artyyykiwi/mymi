@@ -402,7 +402,7 @@ def test_dev_follows_every_change(blog: pathlib.Path) -> None:
 
         assert ">d1</a>" in (page := show())
         assert '<span class="state">draft</span>' in page
-        assert "localhost" not in page
+        assert "still" not in page
         # A changed, a new and a deleted post.
         draft.write_text(draft.read_text().replace("d1", "d2"), "utf-8")
         assert ">d2</a>" in show()

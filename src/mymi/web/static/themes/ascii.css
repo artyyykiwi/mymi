@@ -28,10 +28,10 @@
   --edge: #807C78;
   --arrow: #54DE96;
   --edge-words: #E28CD4;
-  --behind: rgb(38 172 108 / 34%);
-  --mistake-behind: rgb(226 58 84 / 22%);
+  --behind: #26AC6C57;
+  --mistake-behind: #E23A5438;
   --card-text: #14100E;
-  --card-behind: rgb(20 16 14 / 20%);
+  --card-behind: #14100E33;
 }
 
 body {

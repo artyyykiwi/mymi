@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 import dataclasses
 import datetime as dt
+import io
 import re
 from typing import Any, Final
 
@@ -57,7 +58,8 @@ def split(text: str, file: str, name: str, timezone: dt.tzinfo) -> Parts:
         name: The address of the post, unless it sets another one.
         timezone: The time zone of dates that don't have one.
     """
-    lines = text.splitlines(keepends=True)
+    # Not `splitlines`: it also breaks at signs that are part of a line.
+    lines = io.StringIO(text).readlines()
     end = next(
         (
             number

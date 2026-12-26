@@ -15,24 +15,34 @@ from mymi import errors
 from mymi import models
 from mymi.blog import header
 from mymi.blog import posts
+from mymi.blog import search
 from mymi.blog import settings
 from mymi.render import colours
 from mymi.render import diagrams
 from mymi.render import latex
 from mymi.render import letters
 from mymi.render import markdown
+from mymi.web import pictures
 from mymi.web import themes
 
+_FEED_LENGTH: Final = 20
+_INDEX: Final = "index"
+_NEVER: Final = dt.datetime.fromtimestamp(0, dt.UTC)
+_NOT_XML: Final = re.compile(
+    "[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]"
+)
 _NUMBER: Final = re.compile(r"[0-9]{1,6}")
 _THIS_COMPUTER: Final = ("localhost", "127.0.0.1", "::1")
 _TEMPLATES: Final = pathlib.Path(__file__).parent / "templates"
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Listing:
-    """Some posts of a longer list, and the way to the others."""
+class Listing[Item]:
+    """A page of a longer list, and the way to the other pages."""
 
-    posts: Sequence[models.Post]
+    items: Sequence[Item]
+    count: int
+    """How long the whole list is."""
     newer: str | None
     """The address of newer posts, if there are any."""
     older: str | None
@@ -70,6 +80,9 @@ class Site:
         self.library = library
         self.clock = clock
         self.preview: Preview | None = None
+        self._theme = themes.THEMES[config.theme]
+        self._colours = themes.read_colours(config.theme)
+        self._pictures: dict[str, bytes] = {}
         self._templates = jinja2.Environment(
             loader=jinja2.FileSystemLoader([root / "templates", _TEMPLATES]),
             autoescape=True,
@@ -78,12 +91,14 @@ class Site:
             lstrip_blocks=True,
         )
         self._templates.filters["day"] = self._day
+        self._templates.filters["found"] = _mark_found
         self._templates.filters["solid"] = _colour_solid
         self._templates.filters["state"] = self._state
         self._templates.filters["topic"] = _topic
         self._templates.globals["config"] = config
+        self._templates.globals["count"] = _count
         self._templates.globals["draw_letters"] = letters.draw
-        self._templates.globals["theme"] = themes.THEMES[config.theme]
+        self._templates.globals["theme"] = self._theme
 
     @property
     def problems(self) -> tuple[models.Problem, ...]:
@@ -132,26 +147,32 @@ class Site:
             ]
         )
 
-    def home(self, page: str) -> str | None:
+    def home(self, page: str, *, part: bool = False) -> str | None:
         """Returns a page of the newest posts, or nothing.
 
         Args:
             page: The number of the page, as it was asked for.
+            part: Leaves out everything around the posts.
         """
         found = self._list(self._visible(), page, "/")
-        if found is None:
-            return None
-        return self._render("home.html", listing=found, topics=self._topics())
+        return self._list_page("home.html", found, part=part)
 
-    def topic(self, tag: str, page: str) -> str | None:
+    def topic(self, tag: str, page: str, *, part: bool = False) -> str | None:
         """Returns the posts about a topic, or nothing."""
         found = [post for post in self._visible() if tag in post.header.tags]
         listing = self._list(found, page, _topic(tag)) if found else None
-        if listing is None:
-            return None
-        return self._render(
-            "topic.html", tag=tag, listing=listing, topics=self._topics()
-        )
+        return self._list_page("topic.html", listing, tag=tag, part=part)
+
+    def find(self, query: str, page: str, *, part: bool = False) -> str | None:
+        """Returns the posts with some words, or all without any."""
+        query = _shorten(query)
+        listing: Listing[models.Post] | Listing[search.Match] | None
+        if query:
+            matches = self.library.search(query, self.clock())
+            listing = self._list(matches, page, "/search", q=query)
+        else:
+            listing = self._list(self._visible(), page, "/search")
+        return self._list_page("search.html", listing, query=query, part=part)
 
     def post(self, slug: str) -> str | None:
         """Returns the page of a post, or nothing if there is none."""
@@ -165,6 +186,66 @@ class Site:
                     post=post,
                     following=following if following != post else None,
                 )
+        return None
+
+    def source(self, slug: str) -> str | None:
+        """Returns a post as Markdown, or nothing if there is none."""
+        post = self._find(slug)
+        if post is None:
+            return None
+        return f"# {post.header.title}\n\n{post.source.strip()}\n"
+
+    def picture(self, name: str) -> bytes | None:
+        """Returns the picture for a shared link as PNG, or nothing.
+
+        Args:
+            name: The address of a post without the slash, or `index`
+                for the home page.
+        """
+        if name == _INDEX:
+            title, art = self.config.title, self.config.art
+            words = pictures.Words(
+                title=self.config.description or title,
+                blog=title,
+                art=self._draw_art(art or title, title),
+            )
+        elif post := self._find(name):
+            words = pictures.Words(
+                title=post.header.title,
+                date=self._day(post.header.date),
+                topic=post.header.tags[0] if post.header.tags else "",
+                blog=self.config.title,
+                art=self._draw_art(post.header.art, post.document.text),
+            )
+        else:
+            return None
+        if name not in self._pictures:
+            self._pictures[name] = pictures.draw(words, self._colours)
+        return self._pictures[name]
+
+    def feed(self) -> str:
+        """Returns the newest posts with their whole text, as Atom."""
+        newest = self._visible()[:_FEED_LENGTH]
+        dates = [post.header.updated or post.header.date for post in newest]
+        return self._render_xml(
+            "feed.xml", posts=newest, updated=max(dates, default=_NEVER)
+        )
+
+    def sitemap(self) -> str:
+        """Returns the addresses of all pages, for search engines."""
+        return self._render_xml(
+            "sitemap.xml", posts=self._visible(), topics=self._topics()
+        )
+
+    def robots(self) -> str:
+        """Returns what search engines may read."""
+        return self._render("robots.txt")
+
+    def redirect(self, path: str) -> str | None:
+        """Returns where an old address leads now, or nothing."""
+        for old, new in self.config.redirects.items():
+            if urllib.parse.unquote(old).rstrip("/") == path.rstrip("/"):
+                return new
         return None
 
     def missing(self, path: str) -> str:
@@ -184,6 +265,15 @@ class Site:
     def _visible(self) -> tuple[models.Post, ...]:
         return self.library.visible(self.clock())
 
+    def _find(self, slug: str) -> models.Post | None:
+        return next(
+            (post for post in self._visible() if post.header.slug == slug),
+            None,
+        )
+
+    def _draw_art(self, art: str, text: str) -> letters.Art | None:
+        return letters.draw(art, text) if self._theme.letters else None
+
     def _topics(self) -> list[str]:
         """Returns all topics, the most used one first."""
         counts: dict[str, int] = {}
@@ -192,23 +282,47 @@ class Site:
                 counts[tag] = counts.get(tag, 0) + 1
         return sorted(counts, key=lambda tag: (-counts[tag], tag))
 
-    def _list(
-        self, found: Sequence[models.Post], page: str, address: str
-    ) -> Listing | None:
+    def _list[Item](
+        self, found: Sequence[Item], page: str, path: str, **query: str
+    ) -> Listing[Item] | None:
         """Cuts a list into pages. The first page can be empty."""
+
+        def address(number: int) -> str:
+            values = query | ({"page": str(number)} if number > 1 else {})
+            return f"{path}?{urllib.parse.urlencode(values)}".rstrip("?")
+
         size = self.config.posts_per_page
         number = int(page) if _NUMBER.fullmatch(page) else 0
         start = (number - 1) * size
         if number < 1 or (start >= len(found) and number > 1):
             return None
-        newer = None
-        if number > 1:
-            newer = f"{address}?page={number - 1}" if number > 2 else address  # noqa: PLR2004 - the first page has no number.
         more = start + size < len(found)
         return Listing(
-            posts=found[start : start + size],
-            newer=newer,
-            older=f"{address}?page={number + 1}" if more else None,
+            items=found[start : start + size],
+            count=len(found),
+            newer=address(number - 1) if number > 1 else None,
+            older=address(number + 1) if more else None,
+        )
+
+    def _list_page(
+        self,
+        name: str,
+        listing: Listing[models.Post] | Listing[search.Match] | None,
+        *,
+        part: bool,
+        query: str = "",
+        tag: str = "",
+    ) -> str | None:
+        """Fills in one of the pages with posts, if there is one."""
+        if listing is None:
+            return None
+        return self._render(
+            name,
+            listing=listing,
+            topics=self._topics(),
+            part=part,
+            query=query,
+            tag=tag,
         )
 
     def _day(self, date: dt.datetime) -> str:
@@ -221,10 +335,34 @@ class Site:
             return "draft"
         return "scheduled" if post.header.date > self.clock() else ""
 
+    def _render_xml(self, name: str, **values: object) -> str:
+        """Fills in a template, without the signs that break XML."""
+        return _NOT_XML.sub("", self._render(name, **values))
+
     def _render(self, name: str, **values: object) -> str:
         return self._templates.get_template(name).render(
             values, preview=self.preview
         )
+
+
+def find_address(query: str) -> str:
+    """Returns the address of a search, or of all posts without one."""
+    query = _shorten(query)
+    return f"/search?{urllib.parse.urlencode({'q': query})}" if query else "/"
+
+
+def _shorten(query: str) -> str:
+    return query.strip()[: search.LONGEST].strip()
+
+
+def _mark_found(text: str) -> markupsafe.Markup:
+    """Marks the words that a search has found."""
+    marked = re.sub(
+        f"{search.START}([^{search.START}{search.END}]*){search.END}",
+        r"<mark>\1</mark>",
+        str(markupsafe.escape(text)),
+    )
+    return markupsafe.Markup(marked)  # noqa: S704 - it is escaped before.
 
 
 def _colour_solid(solid: str) -> markupsafe.Markup:

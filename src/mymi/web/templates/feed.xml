@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{{ config.language }}">
+  <title>{{ config.title }}</title>
+  {% if config.description %}
+  <subtitle>{{ config.description }}</subtitle>
+  {% endif %}
+  <id>{{ config.url }}/</id>
+  <link rel="alternate" type="text/html" href="{{ config.url }}/"/>
+  <link rel="self" type="application/atom+xml" href="{{ config.url }}/feed.xml"/>
+  <updated>{{ updated.isoformat() }}</updated>
+  <author>
+    <name>{{ config.author or config.title }}</name>
+  </author>
+  {% for post in posts %}
+  <entry>
+    <title>{{ post.header.title }}</title>
+    <id>{{ config.url }}{{ post.address }}</id>
+    <link rel="alternate" type="text/html" href="{{ config.url }}{{ post.address }}"/>
+    <published>{{ post.header.date.isoformat() }}</published>
+    <updated>{{ (post.header.updated or post.header.date).isoformat() }}</updated>
+    {% if post.header.author %}
+    <author>
+      <name>{{ post.header.author }}</name>
+    </author>
+    {% endif %}
+    {% for tag in post.header.tags %}
+    <category term="{{ tag }}"/>
+    {% endfor %}
+    <summary>{{ post.summary }}</summary>
+    <content type="html">{{ post.document.feed }}</content>
+  </entry>
+  {% endfor %}
+</feed>

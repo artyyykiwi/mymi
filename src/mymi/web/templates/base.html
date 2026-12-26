@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ config.title }}{% endblock %}</title>
   {% block head %}{% endblock %}
+  <link rel="alternate" type="application/atom+xml" title="{{ config.title }}" href="/feed.xml">
   {# No icon yet. Without this line, browsers ask for one and get a 404. #}
   <link rel="icon" href="data:,">
   {% block formulas %}{% endblock %}
@@ -14,6 +15,9 @@
   {% if config.custom_css %}
   <link rel="stylesheet" href="/files/{{ config.custom_css | urlencode }}">
   {% endif %}
+  {# No `eval`, and "back" always asks for the whole page. #}
+  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "historyCacheSize": 0, "includeIndicatorStyles": false, "refreshOnHistoryMiss": true}'>
+  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
   <script src="/static/mymi.js" defer></script>
   <script src="/static/vendor/alpine-csp-3.17.6.min.js" defer></script>
   {% if preview %}
@@ -37,6 +41,7 @@
     {% endblock %}
     <nav aria-label="blog">
       <a href="/#posts">posts</a>
+      <a href="/feed.xml">feed</a>
       <button type="button" x-data="pause" x-bind="button" hidden>pause motion</button>
     </nav>
   </header>

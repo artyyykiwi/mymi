@@ -102,7 +102,7 @@ def draw_ascii(fence: fences.Fence) -> models.Drawing:
         errors.MistakeError: A `[[` or `]]` stands alone.
     """
     fence.allow("alt")
-    picture = _read_picture(fence.text.splitlines(), 1)
+    picture = _read_picture(_split_lines(fence.text), 1)
     alt = fence.options.get("alt", "a picture made of text")
     return models.Drawing(
         html=f'<figure class="drawing">\n{_write(picture, alt)}</figure>\n',
@@ -197,7 +197,7 @@ def _check_mermaid(source: str) -> None:
     # termaid is fixed, so it stays where it is.
     for warning in termaid._warnings(source):  # noqa: SLF001
         if not warning.startswith(_HARMLESS):
-            lines = [line.strip() for line in source.splitlines()]
+            lines = [line.strip() for line in _split_lines(source)]
             named = [line for line in lines if line and line in warning]
             raise errors.MistakeError(
                 f"this diagram has a mistake: {warning}",
@@ -205,8 +205,13 @@ def _check_mermaid(source: str) -> None:
             )
 
 
+def _split_lines(text: str) -> list[str]:
+    """Counts lines like the rest of the post, unlike `splitlines`."""
+    return text.removesuffix("\n").split("\n")
+
+
 def _skip_comments(source: str) -> str:
-    lines = source.splitlines()
+    lines = _split_lines(source)
     return "\n".join(line for line in lines if not line.startswith("%%"))
 
 
@@ -332,7 +337,7 @@ def _split_frames(text: str) -> list[tuple[_Picture, str]]:
     picture: list[str] = []
     caption: list[str] = []
     first_line = 1
-    for number, line in enumerate([*text.splitlines(), _NEXT_FRAME], 1):
+    for number, line in enumerate([*_split_lines(text), _NEXT_FRAME], 1):
         if line.rstrip() == _NEXT_FRAME:
             if not any(map(str.strip, picture)):
                 raise errors.MistakeError("this frame is empty", first_line)

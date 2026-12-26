@@ -227,6 +227,55 @@ a.topic:not(:hover) {
   list-style: none;
 }
 
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: baseline;
+  margin-block: 56px 16px;
+  font-size: 1.25em;
+}
+
+/* The line is as wide as the text on the page. It gets thicker while
+   somebody types, instead of a box around the field. */
+.search::after {
+  content: "";
+  order: 1;
+  flex-basis: 100%;
+  border-bottom: 2px solid var(--search-line);
+}
+
+.search:focus-within::after {
+  border-color: var(--focus);
+  box-shadow: 0 2px var(--focus);
+}
+
+.search label {
+  color: var(--link);
+  font-weight: 700;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  outline: 0;
+}
+
+.search input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
 .topics {
   display: flex;
   flex-wrap: wrap;
@@ -247,6 +296,20 @@ a.topic:not(:hover) {
 .topics a[aria-current] {
   background: var(--chosen);
   color: var(--chosen-text);
+}
+
+.nothing {
+  margin-block: 40px;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  margin-block: 40px 64px;
+  color: var(--quiet);
+}
+
+.count a {
+  margin-left: 16px;
 }
 
 .posts {
@@ -565,6 +628,11 @@ pre {
 
 .drawing .group {
   color: var(--quiet);
+}
+
+mark {
+  background: var(--found-back);
+  color: var(--found);
 }
 
 .drawing mark {

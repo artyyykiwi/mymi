@@ -95,6 +95,23 @@ function print(element, pre) {
   });
 }
 
+// "older posts" goes away when it was used. The keyboard goes on with the
+// first new post.
+
+document.addEventListener("htmx:load", ({ target }) => {
+  if (target.matches(".posts") && document.activeElement === document.body) {
+    target.querySelector("h2 a").focus({ preventScroll: true });
+  }
+});
+
+// If htmx can't get a part of a page, the link works like any other link.
+
+for (const problem of ["htmx:responseError", "htmx:sendError"]) {
+  document.addEventListener(problem, ({ detail }) => {
+    if (detail.elt.href) location.assign(detail.elt.href);
+  });
+}
+
 document.addEventListener("alpine:init", () => {
   Alpine.store("motion", {
     paused: recall(),

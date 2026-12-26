@@ -573,3 +573,15 @@ def test_a_diagram_with_a_mistake_shows_its_source(
 def test_the_example_blog_has_no_mistakes() -> None:
     root = pathlib.Path(__file__).parents[1] / "example"
     assert site.read(root, {}).library.problems == ()
+
+
+@pytest.mark.parametrize("sign", ["\x0b", "\x0c", "\x85", "\u2028"])
+def test_only_real_line_breaks_are_counted(
+    blog: pathlib.Path, sign: str
+) -> None:
+    text = f"a{sign}b\n\n```frames\na{sign}b\n```\n\n[x](/no)\n"
+    (blog / "posts/pasted.md").write_text(
+        f"---\ntitle: x\ndate: 2026-12-26\n---\n{text}", "utf-8"
+    )
+    (problem,) = site.read(blog, {}).library.problems
+    assert (problem.line, problem.text[:14]) == (11, "this link goes")

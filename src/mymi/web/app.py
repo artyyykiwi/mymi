@@ -16,6 +16,7 @@ from litestar import static_files
 from litestar import types
 from litestar.params import FromPath
 from litestar.params import QueryParameter
+import litestar_htmx
 
 from mymi import errors
 from mymi.blog import settings
@@ -26,6 +27,8 @@ ROOT_VARIABLE: Final = "MYMI_ROOT"
 """The environment variable that names the folder of the blog."""
 
 _STATIC: Final = pathlib.Path(__file__).parent / "static"
+_SEARCH_FIELD: Final = "search"
+"""The `id` of the search form in the templates."""
 _LOGGER: Final = logging.getLogger("mymi")
 
 _Blog = di.NamedDependency[site.Site]
@@ -33,12 +36,16 @@ _Lifespan = Callable[
     [litestar.Litestar], contextlib.AbstractAsyncContextManager[None]
 ]
 _Page = Annotated[str, QueryParameter(name="page")]
+_Part = di.NamedDependency[bool]
+_Words = Annotated[str, QueryParameter(name="q")]
 
 
 @litestar.get("/", media_type=litestar.MediaType.HTML, sync_to_thread=False)
-def home(blog: _Blog, page: _Page = "1") -> str:
+def home(
+    blog: _Blog, *, part: _Part, page: _Page = "1"
+) -> litestar.Response[str]:
     """Shows the newest posts."""
-    return _found(blog.home(page))
+    return _answer(blog.home(page, part=part))
 
 
 @litestar.get(
@@ -46,23 +53,103 @@ def home(blog: _Blog, page: _Page = "1") -> str:
     media_type=litestar.MediaType.HTML,
     sync_to_thread=False,
 )
-def topic(blog: _Blog, tag: FromPath[str], page: _Page = "1") -> str:
+def topic(
+    blog: _Blog, tag: FromPath[str], *, part: _Part, page: _Page = "1"
+) -> litestar.Response[str]:
     """Shows the posts about one topic."""
-    return _found(blog.topic(tag, page))
+    return _answer(blog.topic(tag, page, part=part))
 
 
 @litestar.get(
-    "/{slug:str}", media_type=litestar.MediaType.HTML, sync_to_thread=False
+    "/search", media_type=litestar.MediaType.HTML, sync_to_thread=False
 )
-def post(blog: _Blog, slug: FromPath[str]) -> str:
-    """Shows a post."""
-    return _found(blog.post(slug))
+def search(
+    blog: _Blog,
+    request: litestar_htmx.HTMXRequest,
+    *,
+    part: _Part,
+    words: _Words = "",
+    page: _Page = "1",
+) -> litestar.Response[str]:
+    """Shows the posts with some words."""
+    answer = _answer(blog.find(words, page, part=part))
+    if part and request.htmx.trigger == _SEARCH_FIELD:
+        # A search is one step for the "back" button, and not many.
+        before = request.htmx.current_url_abs_path or ""
+        name = "Replace" if before.startswith("/search") else "Push"
+        answer.headers[f"HX-{name}-Url"] = site.find_address(words)
+    return answer
 
 
-def _found(page: str | None) -> str:
-    if page is None:
+@litestar.get("/feed.xml", sync_to_thread=False)
+def feed(blog: _Blog) -> litestar.Response[str]:
+    """Shows the newest posts to feed readers."""
+    return litestar.Response(blog.feed(), media_type="application/atom+xml")
+
+
+@litestar.get("/sitemap.xml", sync_to_thread=False)
+def sitemap(blog: _Blog) -> litestar.Response[str]:
+    """Shows search engines where the pages are."""
+    return litestar.Response(blog.sitemap(), media_type="application/xml")
+
+
+@litestar.get(
+    "/robots.txt", media_type=litestar.MediaType.TEXT, sync_to_thread=False
+)
+def robots(blog: _Blog) -> str:
+    """Tells search engines what they may read."""
+    return blog.robots()
+
+
+# Drawing takes a moment, and other visitors shouldn't have to wait.
+@litestar.get("/og/{name:str}", sync_to_thread=True)
+def picture(blog: _Blog, name: FromPath[str]) -> litestar.Response[bytes]:
+    """Shows the picture for a shared link."""
+    found = None
+    if name.endswith(".png"):
+        found = blog.picture(name.removesuffix(".png"))
+    return litestar.Response(_found(found), media_type="image/png")
+
+
+@litestar.get("/{slug:str}", sync_to_thread=False)
+def post(
+    blog: _Blog,
+    request: litestar_htmx.HTMXRequest,
+    slug: FromPath[str],
+) -> litestar.Response[str]:
+    """Shows a post, or its Markdown to those who ask for it."""
+    kind = request.accept.best_match(["text/html", "text/plain"])
+    if slug.endswith(".md") or kind == "text/plain":
+        return litestar.Response(
+            _found(blog.source(slug.removesuffix(".md"))),
+            media_type=litestar.MediaType.TEXT,
+            headers={"Vary": "Accept"},
+        )
+    return litestar.Response(
+        _found(blog.post(slug)),
+        media_type=litestar.MediaType.HTML,
+        headers={"Vary": "Accept"},
+    )
+
+
+def _wants_part(request: litestar_htmx.HTMXRequest) -> bool:
+    """Whether htmx asks, which needs only the posts of a page."""
+    return bool(request.htmx) and not request.htmx.history_restore_request
+
+
+def _answer(page: str | None) -> litestar.Response[str]:
+    """Makes the answer for a page that htmx may ask for a part of."""
+    return litestar.Response(
+        _found(page),
+        media_type=litestar.MediaType.HTML,
+        headers={"Vary": "HX-Request, HX-History-Restore-Request"},
+    )
+
+
+def _found[Found](found: Found | None) -> Found:
+    if found is None:
         raise exceptions.NotFoundException
-    return page
+    return found
 
 
 def create_app(blog: site.Site | None = None) -> litestar.Litestar:
@@ -113,15 +200,19 @@ def _create(
 
     def show_missing(
         request: litestar.Request[Any, Any, Any], _: Exception
-    ) -> litestar.Response[str]:
-        return _page(get_blog().missing(request.url.path), 404)
+    ) -> litestar.Response[Any]:
+        blog = get_blog()
+        path = request.scope["path"]
+        if target := blog.redirect(path):
+            return response.Redirect(target, status_code=301)
+        return _page(blog.missing(path), 404)
 
     def show_broken(
         request: litestar.Request[Any, Any, Any], error: Exception
     ) -> litestar.Response[str]:
         if isinstance(error, exceptions.HTTPException):
             # The visitor asked for something odd, and nothing broke.
-            page = get_blog().missing(request.url.path)
+            page = get_blog().missing(request.scope["path"])
             return _page(page, error.status_code)
         _LOGGER.error("%s broke", request.url.path, exc_info=error)
         return _page(get_blog().broken(), 500)
@@ -130,14 +221,23 @@ def _create(
         route_handlers=[
             home,
             topic,
+            search,
             post,
+            feed,
+            sitemap,
+            robots,
+            picture,
             static_files.create_static_files_router("/static", [_STATIC]),
             static_files.create_static_files_router(
                 "/files", [get_blog().root / settings.STATIC], name="files"
             ),
             *handlers,
         ],
-        dependencies={"blog": di.Provide(provide_blog, sync_to_thread=False)},
+        request_class=litestar_htmx.HTMXRequest,
+        dependencies={
+            "blog": di.Provide(provide_blog, sync_to_thread=False),
+            "part": di.Provide(_wants_part, sync_to_thread=False),
+        },
         exception_handlers={404: show_missing, Exception: show_broken},
         lifespan=lifespan,
         openapi_config=None,

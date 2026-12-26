@@ -5,8 +5,8 @@ post, and your pictures. mymi turns that folder into a website. There is
 no database, and nothing is loaded from other sites.
 
 > [!NOTE]
-> mymi is being built right now. Writing posts works, and the
-> `ascii` theme is done. Search, a feed and the other themes are next.
+> mymi is being built right now. Writing posts, search, the feed
+> and the `ascii` theme are done. The other four themes are next.
 
 ## Start
 

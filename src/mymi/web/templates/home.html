@@ -1,11 +1,9 @@
-{% extends "base.html" %}
+{% extends "part.html" if part else "base.html" %}
 {% from "letters.html" import big %}
-{% from "listing.html" import entries, topics as topic_links %}
+{% from "share.html" import share with context %}
 
 {% block head %}
-{% if config.description %}
-  <meta name="description" content="{{ config.description }}">
-{% endif %}
+{{ share(config.title, config.description, "/", "index") }}
 {% endblock %}
 
 {% block corner %}
@@ -26,8 +24,8 @@
   <img src="/files/{{ config.avatar | urlencode }}" alt="{{ config.avatar_alt }}" width="240" height="240">
   {% endif %}
   <div>
-    {% if listing.posts %}
-    <p class="log"><time class="date" datetime="{{ listing.posts[0].header.date.isoformat() }}">{{ listing.posts[0].header.date | day }}</time> <span class="topic">{{ config.author or config.title }}</span></p>
+    {% if listing.items %}
+    <p class="log"><time class="date" datetime="{{ listing.items[0].header.date.isoformat() }}">{{ listing.items[0].header.date | day }}</time> <span class="topic">{{ config.author or config.title }}</span></p>
     {% endif %}
     {% if config.intro %}
     <p class="intro">{{ config.intro }}</p>
@@ -42,8 +40,5 @@
   </div>
 </section>
 {% endif %}
-<section id="posts">
-  {{ topic_links(topics, "") }}
-  {{ entries(listing) }}
-</section>
+{% block posts %}{% include "posts.html" %}{% endblock %}
 {% endblock %}

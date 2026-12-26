@@ -1,12 +1,12 @@
-{% extends "base.html" %}
-{% from "listing.html" import entries, topics as topic_links %}
+{% extends "part.html" if part else "base.html" %}
 
 {% block title %}{{ tag }} - {{ config.title }}{% endblock %}
 
+{% block head %}
+  <link rel="canonical" href="{{ config.url }}{{ tag | topic }}">
+{% endblock %}
+
 {% block main %}
-<h1 class="band">{{ tag }}</h1>
-<section id="posts">
-  {{ topic_links(topics, tag) }}
-  {{ entries(listing) }}
-</section>
+<h1 class="unseen">posts</h1>
+{% block posts %}{% include "posts.html" %}{% endblock %}
 {% endblock %}
