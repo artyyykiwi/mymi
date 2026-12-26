@@ -9,8 +9,8 @@ import unicodedata
 import yaml
 
 from mymi import errors
-from mymi import header
-from mymi import settings
+from mymi.blog import header
+from mymi.blog import settings
 
 _SETTINGS: Final = """\
 title = "my blog"

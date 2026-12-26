@@ -8,9 +8,9 @@ from typing import Final
 import urllib.parse
 
 from mymi import errors
-from mymi import header
-from mymi import markdown
 from mymi import models
+from mymi.blog import header
+from mymi.render import markdown
 
 _PAGES: Final = (
     "/",

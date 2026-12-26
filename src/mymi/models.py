@@ -53,7 +53,11 @@ class Link:
 class Document:
     """The text of a post as HTML, and what was found in it."""
 
-    html: str
+    before: str
+    """Everything before the first drawing, or the whole text."""
+    drawing: str
+    """The first drawing, or nothing."""
+    after: str
     feed: str
     """The HTML for feed readers, with full addresses."""
     text: str
@@ -64,12 +68,15 @@ class Document:
     """How long it takes to read."""
     headings: tuple[Heading, ...]
     links: tuple[Link, ...]
-    drawing: str
-    """The first drawing as HTML, or nothing."""
     formulas: bool
     """Whether there is a formula, which needs the styles of KaTeX."""
     problems: tuple[tuple[int, Literal["error", "warning"], str], ...]
     """The line, the kind and the text of every mistake."""
+
+    @property
+    def html(self) -> str:
+        """The whole text."""
+        return self.before + self.drawing + self.after
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

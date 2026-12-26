@@ -10,14 +10,17 @@ import urllib.parse
 
 import jinja2
 
-from mymi import colours
-from mymi import diagrams
 from mymi import errors
-from mymi import latex
-from mymi import markdown
 from mymi import models
-from mymi import posts
-from mymi import settings
+from mymi.blog import header
+from mymi.blog import posts
+from mymi.blog import settings
+from mymi.render import colours
+from mymi.render import diagrams
+from mymi.render import latex
+from mymi.render import letters
+from mymi.render import markdown
+from mymi.web import themes
 
 _NUMBER: Final = re.compile(r"[0-9]{1,6}")
 _THIS_COMPUTER: Final = ("localhost", "127.0.0.1", "::1")
@@ -77,21 +80,33 @@ class Site:
         self._templates.filters["state"] = self._state
         self._templates.filters["topic"] = _topic
         self._templates.globals["config"] = config
+        self._templates.globals["draw_letters"] = letters.draw
+        self._templates.globals["theme"] = themes.THEMES[config.theme]
 
     @property
     def problems(self) -> tuple[models.Problem, ...]:
         """All mistakes in the posts, and what visitors would notice."""
+        warnings = {}
+        if missing := letters.find_missing(self.config.art):
+            warnings["art"] = header.explain_missing(missing)
         host = urllib.parse.urlsplit(self.config.url).hostname
-        if self.preview or host not in _THIS_COMPUTER:
-            return self.library.problems
-        problem = models.Problem(
-            settings.FILE_NAME,
-            settings.find_line(self.root, "url"),
-            "warning",
-            f"'url' is still {self.config.url}. The feed and shared links "
-            "need the real address",
+        if host in _THIS_COMPUTER and not self.preview:
+            warnings["url"] = (
+                f"'url' is still {self.config.url}. The feed and shared "
+                "links need the real address"
+            )
+        return (
+            *(
+                models.Problem(
+                    settings.FILE_NAME,
+                    settings.find_line(self.root, name),
+                    "warning",
+                    text,
+                )
+                for name, text in warnings.items()
+            ),
+            *self.library.problems,
         )
-        return (problem, *self.library.problems)
 
     @property
     def has_errors(self) -> bool:

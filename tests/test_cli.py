@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from mymi import cli
-from mymi import settings
+from mymi.blog import settings
 
 
 def files(root: pathlib.Path) -> set[str]:
@@ -246,7 +246,7 @@ def test_the_program_ends_after_using_latex(blog: pathlib.Path) -> None:
     text = "---\ntitle: a\ndate: 2026-12-25\n---\n$x$"
     (blog / "posts/maths.md").write_text(text, "utf-8")
     code = (
-        "import pathlib, sys; from mymi import site;"
+        "import pathlib, sys; from mymi.web import site;"
         "blog = site.read(pathlib.Path(sys.argv[1]), {});"
         "print(blog.post('maths').count('katex-html'))"
     )

@@ -24,6 +24,7 @@ dependencies = [
     "markdown-it-py>=4.4,<5",
     "mdit-py-plugins>=0.8,<0.9",
     "mini-racer>=0.14,<0.15",
+    "pillow>=13,<14",
     "pygments>=2.21,<3",
     "pyyaml>=6,<7",
     # A new version may draw differently, so changing it is a decision.
@@ -56,7 +57,7 @@ module-name = "mymi"
 [tool.ruff]
 line-length = 79
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "tests", "tools"]
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -89,11 +90,12 @@ force-sort-within-sections = true
     "S101",     # Tests are made of asserts.
     "S603",     # The tests start mymi itself, nothing from outside.
 ]
+"tools/*" = ["INP001"]  # Scripts, not a package.
 
 [tool.mypy]
 strict = true
 python_version = "3.12"  # The oldest supported version.
-files = ["src", "tests"]
+files = ["src", "tests", "tools"]
 
 [[tool.mypy.overrides]]
 module = ["pygments.*", "yaml.*"]

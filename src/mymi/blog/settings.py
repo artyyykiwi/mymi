@@ -11,10 +11,10 @@ from typing import Any, Final
 import zoneinfo
 
 from mymi import errors
+from mymi.web import themes
 
 FILE_NAME: Final = "mymi.toml"
 STATIC: Final = "static"
-THEMES: Final = ("ascii", "simple", "printout", "kiwi", "bitmap")
 
 _VARIABLES: Final = {"MYMI_URL": "url", "MYMI_THEME": "theme"}
 """Environment variables, and the setting that each one replaces."""
@@ -260,9 +260,11 @@ def _timezone(name: str, value: object) -> dt.tzinfo:
 
 def _theme(name: str, value: object) -> str:
     text = _text(name, value)
-    if text not in THEMES:
-        everything = f"The themes are: {', '.join(THEMES)}"
-        raise _WrongError(errors.unknown("theme", text, THEMES, everything))
+    if text not in themes.THEMES:
+        everything = f"The themes are: {', '.join(themes.THEMES)}"
+        raise _WrongError(
+            errors.unknown("theme", text, themes.THEMES, everything)
+        )
     return text
 
 

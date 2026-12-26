@@ -8,10 +8,10 @@ import litestar
 from litestar import testing
 import pytest
 
-from mymi import app
 from mymi import errors
-from mymi import settings
-from mymi import site
+from mymi.web import app
+from mymi.web import site
+from mymi.web import themes
 
 NOW = dt.datetime(2026, 12, 26, 12, tzinfo=dt.UTC)
 
@@ -90,7 +90,7 @@ def test_the_tagline_wins_over_the_description(blog: pathlib.Path) -> None:
         assert '<p class="tagline">1U</p>' in client.get("/").text
 
 
-@pytest.mark.parametrize("theme", settings.THEMES)
+@pytest.mark.parametrize("theme", themes.THEMES)
 def test_the_page_uses_only_the_chosen_theme(
     blog: pathlib.Path, theme: str
 ) -> None:

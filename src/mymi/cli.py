@@ -14,12 +14,12 @@ import types
 
 import uvicorn
 
-from mymi import app
-from mymi import dev
 from mymi import errors
-from mymi import settings
-from mymi import site
-from mymi import starter
+from mymi.blog import settings
+from mymi.blog import starter
+from mymi.web import app
+from mymi.web import dev
+from mymi.web import site
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -158,7 +158,7 @@ def _serve(options: argparse.Namespace) -> None:
     # shows mistakes once, before any of them starts.
     os.environ[app.ROOT_VARIABLE] = str(options.folder.resolve())
     uvicorn.run(
-        "mymi.app:create_app",
+        "mymi.web.app:create_app",
         factory=True,
         host=host,
         port=port,

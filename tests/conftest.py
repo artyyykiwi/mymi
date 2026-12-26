@@ -4,7 +4,7 @@ import pathlib
 
 import pytest
 
-from mymi import starter
+from mymi.blog import starter
 
 
 @pytest.fixture(autouse=True)

@@ -17,10 +17,10 @@ from litestar import types
 from litestar.params import FromPath
 from litestar.params import QueryParameter
 
-from mymi import dev
 from mymi import errors
-from mymi import settings
-from mymi import site
+from mymi.blog import settings
+from mymi.web import dev
+from mymi.web import site
 
 ROOT_VARIABLE: Final = "MYMI_ROOT"
 """The environment variable that names the folder of the blog."""
@@ -69,7 +69,7 @@ def create_app(blog: site.Site | None = None) -> litestar.Litestar:
     """Makes the application that shows a blog.
 
     An ASGI server can call this without arguments, for example with
-    `uvicorn --factory mymi.app:create_app`.
+    `uvicorn --factory mymi.web.app:create_app`.
 
     Args:
         blog: The blog. Without it, the environment variable `MYMI_ROOT`

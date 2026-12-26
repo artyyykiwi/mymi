@@ -10,7 +10,7 @@ from typing import Final
 import watchfiles
 
 from mymi import errors
-from mymi import site
+from mymi.web import site
 
 _LOGGER: Final = logging.getLogger("mymi")
 

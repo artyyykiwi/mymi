@@ -19,8 +19,8 @@ from mdit_py_plugins import footnote
 from mdit_py_plugins import tasklists
 
 from mymi import errors
-from mymi import fences
 from mymi import models
+from mymi.render import fences
 
 _WORDS_PER_MINUTE: Final = 225
 _SUMMARY_LENGTH: Final = 160
@@ -125,11 +125,18 @@ class Markdown:
         )
         reader.read(parsed)
         words = len(" ".join(reader.prose).split())
-        render = self._parser.renderer.render
-        options = self._parser.options
+
+        def render(tokens: list[Token], env: _Env = env) -> str:
+            options = self._parser.options
+            return str(self._parser.renderer.render(tokens, options, env))
+
+        # The first drawing of a post can get a place of its own.
+        first = reader.first_drawing
         return models.Document(
-            html=str(render(parsed, options, env)),
-            feed=str(render(parsed, options, {**env, "address": address})),
+            before=render(parsed[:first]),
+            drawing="" if first is None else render(parsed[first : first + 1]),
+            after="" if first is None else render(parsed[first + 1 :]),
+            feed=render(parsed, {**env, "address": address}),
             text=" ".join(" ".join(reader.prose + reader.code).split()),
             summary=textwrap.shorten(
                 " ".join(reader.paragraphs), _SUMMARY_LENGTH, placeholder="…"
@@ -140,7 +147,6 @@ class Markdown:
                 models.Link(line=first_line + line, href=href)
                 for line, href in reader.links
             ),
-            drawing=reader.drawing,
             formulas=reader.formulas,
             problems=tuple(
                 (first_line + line, kind, message)
@@ -168,7 +174,7 @@ class _Reader:
         self.code: list[str] = []
         self.headings: list[models.Heading] = []
         self.links: list[tuple[int, str]] = []
-        self.drawing = ""
+        self.first_drawing: int | None = None
         self.formulas = False
         self.problems: list[tuple[int, Literal["error", "warning"], str]] = []
         self._lines = lines
@@ -179,9 +185,12 @@ class _Reader:
 
     def read(self, parsed: Sequence[Token]) -> None:
         before = None
-        for token in parsed:
+        for index, token in enumerate(parsed):
             if token.type in {"fence", "code_block"}:
-                self._read_fence(token)
+                drawn = self._read_fence(token)
+                # One in a list has to stay there.
+                if drawn and self.first_drawing is None and not token.level:
+                    self.first_drawing = index
             elif token.type in _FORMULAS:
                 self._read_formula(token, (token.map or [0])[0])
             elif token.type == "inline":
@@ -206,18 +215,19 @@ class _Reader:
             models.Heading(level=int(token.tag[1]), id=address, text=text)
         )
 
-    def _read_fence(self, token: Token) -> None:
+    def _read_fence(self, token: Token) -> bool:
+        """Says whether it is a drawing, and not code."""
         start, end = token.map or (0, 0)
         text = token.content
+        draw = None
         try:
             fence = fences.parse(token.info, text)
             draw = self._drawings.get(fence.language)
             drawing = (draw or self._draw_code)(fence)
             if draw is None:
                 self.code.append(text)
-            elif not self.drawing:
-                self.drawing = drawing.html
         except errors.MistakeError as error:
+            draw = None
             self.problems.append((start + error.line, "error", str(error)))
             source = f"<pre><code>{html.escape(text)}</code></pre>\n"
             drawing = models.Drawing(
@@ -233,6 +243,7 @@ class _Reader:
             )
             self.problems.append((start, "error", message))
         token.meta["drawing"] = drawing
+        return draw is not None
 
     def _read_formula(self, token: Token, line: int) -> None:
         source = token.content

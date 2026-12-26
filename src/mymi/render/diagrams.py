@@ -10,8 +10,8 @@ import termaid.output.styled
 import termaid.utils
 
 from mymi import errors
-from mymi import fences
 from mymi import models
+from mymi.render import fences
 
 _WIDE: Final = 90
 """More columns than this would be hard to read next to the headings."""

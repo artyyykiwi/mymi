@@ -7,7 +7,7 @@ import zoneinfo
 import pytest
 
 from mymi import errors
-from mymi import settings
+from mymi.blog import settings
 
 EVERYTHING = """
 title = "artykiwi"

@@ -6,13 +6,13 @@ import textwrap
 
 import pytest
 
-from mymi import colours
-from mymi import diagrams
-from mymi import latex
-from mymi import markdown
 from mymi import models
-from mymi import posts
-from mymi import site
+from mymi.blog import posts
+from mymi.render import colours
+from mymi.render import diagrams
+from mymi.render import latex
+from mymi.render import markdown
+from mymi.web import site
 
 NOW = dt.datetime(2026, 12, 26, 12, tzinfo=dt.UTC)
 HEADER = "---\ntitle: a\ndate: 2026-12-25\n---\n"

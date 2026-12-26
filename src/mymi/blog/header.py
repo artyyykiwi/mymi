@@ -10,6 +10,7 @@ import yaml
 
 from mymi import errors
 from mymi import models
+from mymi.render import letters
 
 TAKEN: Final = (
     "feed",
@@ -84,6 +85,13 @@ def split(text: str, file: str, name: str, timezone: dt.tzinfo) -> Parts:
     )
 
 
+def explain_missing(signs: str) -> str:
+    """Says that there are no big letters for some characters."""
+    return (
+        f"there is no big letter for {' '.join(signs)}, so 'art' is not shown"
+    )
+
+
 class _Reader:
     """Reads one header, and collects what is wrong."""
 
@@ -122,6 +130,11 @@ class _Reader:
         self._check_address(values["slug"], lines.get("slug"))
         if self.problems:
             return None
+        if missing := letters.find_missing(values.get("art", "")):
+            text = explain_missing(missing)
+            self.problems.append(
+                models.Problem(self._file, lines["art"], "warning", text)
+            )
         return models.Header(**values)
 
     def _add(self, line: int, text: str) -> None:

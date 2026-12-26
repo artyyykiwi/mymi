@@ -9,8 +9,8 @@ import pygments.lexers
 import pygments.util
 
 from mymi import errors
-from mymi import fences
 from mymi import models
+from mymi.render import fences
 
 _FORMATTER: Final = pygments.formatters.HtmlFormatter(nowrap=True)
 

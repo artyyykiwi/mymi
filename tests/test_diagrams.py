@@ -5,9 +5,9 @@ import textwrap
 
 import pytest
 
-from mymi import diagrams
 from mymi import errors
-from mymi import fences
+from mymi.render import diagrams
+from mymi.render import fences
 
 KINDS = {
     "flowchart": "flowchart LR\n a[one] -->|x| b{two}",
