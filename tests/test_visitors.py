@@ -89,8 +89,12 @@ def test_the_cookie_is_for_https_only_if_the_blog_is(
 ) -> None:
     blog = site.read(counting, {"MYMI_URL": "https://example.com"})
     with testing.TestClient(app.create_app(blog)) as client:
-        cookie = client.get("/", headers=BROWSER).headers["set-cookie"]
+        # A program that says it is a browser forgets the other header.
+        assert number(client) is None
+        real = BROWSER | {"Sec-Fetch-Mode": "navigate"}
+        cookie = client.get("/", headers=real).headers["set-cookie"]
     assert "Secure" in cookie
+    assert "visitor=1;" in cookie
 
 
 @pytest.mark.parametrize(

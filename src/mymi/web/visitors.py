@@ -158,6 +158,9 @@ class Visit:
             delivery.ONLY_HEADERS in self._request.scope
             or "text/html" not in headers.get("accept", "")
             or _ROBOT.search(headers.get("user-agent", ""))
+            # Some programs say that they are a browser. But over https,
+            # every browser sends this too.
+            or (self._secure and "sec-fetch-mode" not in headers)
         ):
             return None
         self._asked = True
