@@ -22,7 +22,7 @@ def draw(fence: fences.Fence) -> models.Drawing:
     Raises:
         errors.MistakeError: The block has an option that doesn't exist.
     """
-    fence.allow("title")
+    fence.allow("title", "caption")
     warnings: list[str] = []
     lexer = _find_lexer(fence.language, warnings)
     code = pygments.highlight(fence.text, lexer, _FORMATTER)
@@ -35,9 +35,9 @@ def draw(fence: fences.Fence) -> models.Drawing:
             '<button type="button" x-bind="button" hidden>copy</button>'
             "</figcaption>\n"
             f'<pre tabindex="0"><code x-ref="code">{code}</code></pre>\n'
-            "</figure>\n"
+            f"{fence.caption()}</figure>\n"
         ),
-        feed=f"<p>{title}</p>\n{plain}" if title else plain,
+        feed=(f"<p>{title}</p>\n" if title else "") + plain + fence.caption(),
         warnings=tuple(warnings),
     )
 

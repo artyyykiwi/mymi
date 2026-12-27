@@ -59,6 +59,7 @@
   --link: #1A1446;
   --link-hover: #1A1446;
   --focus: #1A1446;
+  --heading: #1A1446;
   --date: #1A1446;
   --topic: #1A1446;
   --found: #E4DFFF;
@@ -261,6 +262,15 @@ article > .columns {
 
 .drawing button {
   border-width: 3px;
+}
+
+.text .part {
+  border-width: 3px;
+}
+
+.bottom {
+  border-top-width: 3px;
+  background: var(--page);
 }
 
 @media (max-width: 760px) {

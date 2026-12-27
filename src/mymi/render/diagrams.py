@@ -80,6 +80,16 @@ _HARMLESS: Final = ("Unsupported directive", "Direction inside")
 """Colours and such, which the theme decides."""
 
 _MARK: Final = re.compile(r"\[\[(.+?)\]\](?!\])")
+_COLOURED: Final = re.compile(
+    r"""
+    (?P<arrow> (?<!\S)[v^](?!\S) )
+    | (?P<number> \d+(?:[.,]\d+)* )
+    # Words. At the end of one, `_` is a line.
+    | (?P<box> WORD(?:[ ]WORD)* )
+    """.replace("WORD", r"[^\W\d_][^\W_]*(?:_+[^\W_]+)*"),
+    re.VERBOSE,
+)
+"""What has a colour in a picture, by the names of the CSS classes."""
 _CAPTION: Final = "> "
 _NEXT_FRAME: Final = "---"
 
@@ -99,7 +109,7 @@ def draw_mermaid(fence: fences.Fence) -> models.Drawing:
     Raises:
         errors.MistakeError: It can't be drawn, or not as it was meant.
     """
-    fence.allow("alt")
+    fence.allow("alt", "caption")
     _check_mermaid(fence.text)
     wide = _render(fence.text, _WIDE)
     pictures = [wide]
@@ -121,9 +131,10 @@ def draw_mermaid(fence: fences.Fence) -> models.Drawing:
         html=(
             f'<figure class="drawing">\n{drawn}'
             "<details>\n<summary>show the mermaid source</summary>\n"
-            f"<pre><code>{source}</code></pre>\n</details>\n</figure>\n"
+            f"<pre><code>{source}</code></pre>\n</details>\n"
+            f"{_write_caption(fence)}</figure>\n"
         ),
-        feed=f"<pre>{html.escape(wide.text)}</pre>\n",
+        feed=f"<pre>{html.escape(wide.text)}</pre>\n{fence.caption()}",
     )
 
 
@@ -133,12 +144,15 @@ def draw_ascii(fence: fences.Fence) -> models.Drawing:
     Raises:
         errors.MistakeError: A `[[` or `]]` stands alone.
     """
-    fence.allow("alt")
+    fence.allow("alt", "caption")
     picture = _read_picture(_split_lines(fence.text), 1)
     alt = fence.options.get("alt", "a picture made of text")
     return models.Drawing(
-        html=f'<figure class="drawing">\n{_write(picture, alt)}</figure>\n',
-        feed=f"<pre>{html.escape(picture.text)}</pre>\n",
+        html=(
+            f'<figure class="drawing">\n{_write(picture, alt)}'
+            f"{_write_caption(fence)}</figure>\n"
+        ),
+        feed=f"<pre>{html.escape(picture.text)}</pre>\n{fence.caption()}",
     )
 
 
@@ -148,7 +162,7 @@ def draw_frames(fence: fences.Fence) -> models.Drawing:
     Raises:
         errors.MistakeError: An option or a frame is wrong.
     """
-    fence.allow("fps", "play", "step", "alt")
+    fence.allow("fps", "play", "step", "alt", "caption")
     frames = _split_frames(fence.text)
     alt = fence.options.get("alt", "an animation made of text")
     if "step" in fence.options:
@@ -180,14 +194,14 @@ def draw_frames(fence: fences.Fence) -> models.Drawing:
             f'<figure class="drawing" x-data="frames" {speed}>\n'
             f'<div class="frames" role="img" aria-label="{html.escape(alt)}"'
             f' style="--columns: {columns}">\n{drawn}\n</div>\n'
-            '<figcaption x-ref="caption" aria-live="polite">'
-            f"{html.escape(caption)}</figcaption>\n"
+            '<figcaption>\n<p x-ref="caption" aria-live="polite">'
+            f"{html.escape(caption)}</p>\n{fence.caption()}</figcaption>\n"
             f'<button type="button" x-bind="button" hidden>{button}</button>\n'
             "</figure>\n"
         ),
         feed=(
             f"<pre>{html.escape(last.text)}</pre>\n"
-            f"<p>{html.escape(caption)}</p>\n"
+            f"<p>{html.escape(caption)}</p>\n{fence.caption()}"
         ),
     )
 
@@ -206,6 +220,11 @@ def _write(picture: _Picture, alt: str, name: str = "") -> str:
         f'<pre{kind} role="img" aria-label="{html.escape(alt)}" '
         f'style="--columns: {picture.columns}">{picture.html}</pre>\n'
     )
+
+
+def _write_caption(fence: fences.Fence) -> str:
+    caption = fence.caption()
+    return f"<figcaption>\n{caption}</figcaption>\n" if caption else ""
 
 
 # Mermaid
@@ -403,6 +422,17 @@ def _colour(text: str, style: str) -> str:
 # Pictures and animations
 
 
+def _colour_words(text: str) -> str:
+    """Gives words, numbers and arrowheads a colour, but not lines."""
+    parts = []
+    end = 0
+    for found in _COLOURED.finditer(text):
+        parts.append(html.escape(text[end : found.start()]))
+        parts.append(f'<span class="{found.lastgroup}">{found[0]}</span>')
+        end = found.end()
+    return "".join(parts) + html.escape(text[end:])
+
+
 def _read_picture(lines: list[str], first_line: int) -> _Picture:
     """Turns what is between `[[` and `]]` into marks."""
     while lines and not lines[-1].strip():
@@ -419,8 +449,10 @@ def _read_picture(lines: list[str], first_line: int) -> _Picture:
                     f"there is no {other} for this {alone}", number
                 )
         plain.append("".join(parts))
-        parts = [html.escape(part) for part in parts]
-        parts[1::2] = [f"<mark>{part}</mark>" for part in parts[1::2]]
+        parts[::2] = map(_colour_words, parts[::2])
+        parts[1::2] = [
+            f"<mark>{html.escape(part)}</mark>" for part in parts[1::2]
+        ]
         drawn.append("".join(parts))
     text = "\n".join(plain)
     if not text.strip():

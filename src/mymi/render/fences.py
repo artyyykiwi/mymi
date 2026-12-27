@@ -2,6 +2,7 @@
 
 from collections.abc import Collection
 import dataclasses
+import html
 import re
 from typing import Final
 
@@ -30,6 +31,11 @@ class Fence:
                 raise errors.MistakeError(
                     errors.unknown("option", name, known, _list(known))
                 )
+
+    def caption(self) -> str:
+        """Returns the text below the block as HTML, if there is one."""
+        text = self.options.get("caption")
+        return f'<p class="caption">{html.escape(text)}</p>\n' if text else ""
 
 
 def parse(info: str, text: str) -> Fence:
