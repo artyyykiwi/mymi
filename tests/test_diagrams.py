@@ -144,6 +144,20 @@ def test_colours_inside_a_diagram_are_no_mistake() -> None:
     assert "Bot" in draw("mermaid", *lines)
 
 
+def test_no_word_is_cut_for_phones() -> None:
+    html = draw(
+        "mermaid",
+        "sequenceDiagram",
+        "consumer->>condition: wait()",
+        'producer->>producer: append("x")',
+        "producer->>condition: notify()",
+    )
+    assert measure(html, "narrow") < measure(html, "wide")
+    narrow = html.partition('<pre class="narrow"')[2].partition("</pre>")[0]
+    for word in ("consumer", "condition", "producer", "append(", "notify()"):
+        assert word in narrow
+
+
 def test_a_picture_marks_the_part_that_matters() -> None:
     html = draw('ascii alt="A cat"', r" /\_/\ ", "( [[o.o]] )", " > ^ <")
     assert " /\\_/\\\n( <mark>o.o</mark> )\n" in html
@@ -219,7 +233,9 @@ def test_an_animation_shows_its_last_frame_first() -> None:
     )
     assert "--columns: 7" in html
     assert 'data-fps="3"' in html
-    assert ">two &amp; &lt;b&gt; more</p>\n</figcaption>" in html
+    assert ">two &amp; &lt;b&gt; more</p></div>\n</figcaption>" in html
+    # Its space stays free, so that the page doesn't jump.
+    assert '<div data-longest="two &amp; &lt;b&gt; more">' in html
     assert "hidden>send &lt;x&gt;</button>" in html
 
 

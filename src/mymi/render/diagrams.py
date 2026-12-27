@@ -17,8 +17,8 @@ from mymi.render import fences
 
 _WIDE: Final = 90
 """More columns than this would be hard to read next to the headings."""
-_NARROW: Final = 44
-"""The columns of a phone."""
+_NARROW: Final = (44, 50, 56)
+"""Columns for phones. More make the letters smaller."""
 _SPEEDS: Final = range(1, 11)
 
 _CLASSES: Final = {
@@ -113,12 +113,8 @@ def draw_mermaid(fence: fences.Fence) -> models.Drawing:
     _check_mermaid(fence.text)
     wide = _render(fence.text, _WIDE)
     pictures = [wide]
-    if wide.columns > _NARROW:
-        upright = _SIDEWAYS.sub(r"\1TB", fence.text, count=1)
-        narrow = min(
-            (_render(source, _NARROW) for source in (upright, fence.text)),
-            key=lambda picture: max(picture.columns, _NARROW),
-        )
+    if wide.columns > _NARROW[0]:
+        narrow = _render_narrow(fence.text, wide)
         if narrow.columns < wide.columns:
             pictures.append(narrow)
     alt = fence.options.get("alt", "a diagram")
@@ -184,6 +180,7 @@ def draw_frames(fence: fences.Fence) -> models.Drawing:
     # All frames get the size of the largest, so that nothing jumps.
     columns = max(picture.columns for picture, _ in frames)
     *_, (last, caption) = frames
+    longest = max((words for _, words in frames), key=len)
     drawn = "\n".join(
         f'<pre data-caption="{html.escape(words)}"'
         f"{'' if picture is last else ' hidden'}>{picture.html}</pre>"
@@ -194,8 +191,10 @@ def draw_frames(fence: fences.Fence) -> models.Drawing:
             f'<figure class="drawing" x-data="frames" {speed}>\n'
             f'<div class="frames" role="img" aria-label="{html.escape(alt)}"'
             f' style="--columns: {columns}">\n{drawn}\n</div>\n'
-            '<figcaption>\n<p x-ref="caption" aria-live="polite">'
-            f"{html.escape(caption)}</p>\n{fence.caption()}</figcaption>\n"
+            f'<figcaption>\n<div data-longest="{html.escape(longest)}">'
+            '<p x-ref="caption" aria-live="polite">'
+            f"{html.escape(caption)}</p></div>\n"
+            f"{fence.caption()}</figcaption>\n"
             f'<button type="button" x-bind="button" hidden>{button}</button>\n'
             "</figure>\n"
         ),
@@ -360,6 +359,23 @@ def _find(source: str, words: list[str]) -> int:
     """Returns the line of the first word, counted from the fence."""
     place = source.find(words[0]) if words else -1
     return source.count("\n", 0, place) + 1 if place >= 0 else 0
+
+
+def _render_narrow(source: str, wide: _Picture) -> _Picture:
+    """Draws a diagram for phones, if possible without cutting words."""
+    upright = _SIDEWAYS.sub(r"\1TB", source, count=1)
+    words = set(re.findall(r"\w+", wide.text))
+    choices = []
+    for columns in _NARROW:
+        pictures = [_render(text, columns) for text in (upright, source)]
+        # The first one wins if both fit.
+        pictures.sort(key=lambda picture: max(picture.columns, columns))
+        for picture in pictures:
+            is_whole = words <= set(re.findall(r"\w+", picture.text))
+            if is_whole and picture.columns <= columns:
+                return picture
+        choices += pictures
+    return choices[0]
 
 
 def _render(source: str, columns: int) -> _Picture:

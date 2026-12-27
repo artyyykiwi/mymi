@@ -277,4 +277,9 @@ article > .columns {
   .about {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* These letters are wide, and a long word has to fit into the box. */
+  .text .part h2 {
+    font-size: 1.25em;
+  }
 }

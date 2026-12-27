@@ -561,6 +561,19 @@ def test_everything_in_markdown_works(tmp_path: pathlib.Path) -> None:
     assert 'print("hi")' in document.text
 
 
+def test_no_line_starts_with_the_comma_after_a_formula(
+    tmp_path: pathlib.Path,
+) -> None:
+    text = "With $a$, or $b$ c, ($d$)."
+    document = read_one(tmp_path, HEADER + text).document
+    assert document.html.count('<span class="with-signs">') == 2
+    assert "</span>,</span> or <span" in document.html
+    assert "</span> c, (<span" in document.html
+    assert "</span>).</span></p>" in document.html
+    assert "with-signs" not in document.feed
+    assert document.text == "With a, or b c, (d)."
+
+
 def test_formulas_are_typeset_on_the_server(tmp_path: pathlib.Path) -> None:
     body = textwrap.dedent("""\
         Inline $e^{i\\pi} + 1 = 0$, and $$x$$ too.

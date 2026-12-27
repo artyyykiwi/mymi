@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 import html
+import itertools
 import re
 from typing import Any, Final, Literal, Protocol
 import unicodedata
@@ -36,6 +37,10 @@ _FORMULAS: Final = (
     "math_inline_double",
 )
 """What the plugins for LaTeX call formulas."""
+_SIGNS: Final = ".,;:!?)"
+"""No line may start with these after a formula."""
+_LONG_FORMULA: Final = 30
+"""Letters of LaTeX. A long one has to break somewhere on a phone."""
 _ENVIRONMENT: Final = re.compile(r"[>\s]*\\begin\{([^}\s]*)\}")
 _ANCHOR: Final = re.compile(
     r"""<[^>]*?\s(?:id|name)\s*=\s*["']?([^"'\s>]+)""", re.IGNORECASE
@@ -300,6 +305,7 @@ class _Reader:
                 words.append(child.content)
                 if child.type == "text":
                     self._check_leftover(child.content, place)
+        _keep_signs(token.children or [])
         return "".join(words)
 
     def _check_leftover(self, text: str, place: "_Place") -> None:
@@ -445,6 +451,19 @@ class _Renderer(renderer.RendererHTML):
         return "</aside>\n"
 
 
+def _keep_signs(tokens: Sequence[Token]) -> None:
+    """Gives the comma after a formula to the formula."""
+    for formula, after in itertools.pairwise(tokens):
+        if (
+            formula.type == "math_inline"
+            and len(formula.content) < _LONG_FORMULA
+            and after.type == "text"
+        ):
+            rest = after.content.lstrip(_SIGNS)
+            formula.meta["signs"] = after.content.removesuffix(rest)
+            after.content = rest
+
+
 def _connect_parts(parsed: Sequence[Token]) -> None:
     """Tells `##` headings their place, and which ones are beside."""
     parts = [
@@ -491,7 +510,12 @@ def _write_drawing(
 ) -> str:
     """Writes what `_Reader` made of a code block or a formula."""
     drawing: models.Drawing = tokens[idx].meta["drawing"]
-    return drawing.feed if "address" in env else drawing.html
+    signs = html.escape(tokens[idx].meta.get("signs", ""))
+    if "address" in env:
+        return drawing.feed + signs
+    if signs:
+        return f'<span class="with-signs">{drawing.html}{signs}</span>'
+    return drawing.html
 
 
 def _expand(address: str, env: _Env) -> str:

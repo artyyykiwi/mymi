@@ -777,8 +777,25 @@ mark {
   margin: 0;
 }
 
-.text .drawing p + .caption {
+.text .drawing div + .caption {
   margin-top: 8px;
+}
+
+/* The longest text keeps its space free, so that nothing below moves when
+   the words change. */
+[data-longest] {
+  display: grid;
+}
+
+[data-longest] > p,
+[data-longest]::after {
+  grid-area: 1 / 1;
+}
+
+[data-longest]::after {
+  content: attr(data-longest);
+  content: attr(data-longest) / "";
+  visibility: hidden;
 }
 
 /* The source of a diagram is the last thing below it, and the quietest. */
@@ -881,6 +898,11 @@ details pre {
 
 .table {
   overflow-x: auto;
+}
+
+/* A comma stays with its formula. */
+.with-signs {
+  white-space: nowrap;
 }
 
 /* Only a formula that is too wide can be scrolled. KaTeX puts 2px of
@@ -1007,5 +1029,68 @@ body:has(.bottom) {
 
   .card {
     padding-block: 40px;
+  }
+}
+
+/* On paper: black on white, without what only works on a screen */
+
+@media print {
+  /* Twice, because it has to win over the colours of the theme. */
+  :root:root {
+    color-scheme: light;
+    --page: #FFF;
+    --text: #000;
+    --quiet: #555;
+    --line: #777;
+    --link: #000;
+    --heading: #000;
+    --date: #555;
+    --topic: #000;
+    --mistake: #A01020;
+    --code-word: #000;
+    --code-text: #333;
+    --code-number: #000;
+    --code-name: #000;
+    --box: #000;
+    --edge: #555;
+    --arrow: #000;
+    --edge-words: #000;
+    --active: #FFF;
+    --active-text: #000;
+    --card-text: #000;
+  }
+
+  :root:root,
+  :root:root :is(body, main, article, .card, .card *) {
+    background: none;
+    color: var(--text);
+  }
+
+  button,
+  .text button,
+  .text .part .switch,
+  .text .part::before,
+  .text .part::after,
+  .bottom,
+  .drawing > details {
+    display: none;
+  }
+
+  .drawing pre mark {
+    text-decoration: underline;
+  }
+
+  .code pre {
+    white-space: pre-wrap;
+  }
+
+  .part,
+  h3 {
+    break-after: avoid;
+  }
+
+  .drawing,
+  .part {
+    break-inside: avoid;
   }
 }
