@@ -11,6 +11,9 @@ RUN uv sync --locked --no-dev --no-editable
 FROM python:3.14-slim-trixie
 COPY --from=build /mymi/.venv /mymi/.venv
 ENV PATH="/mymi/.venv/bin:$PATH" PYTHONUNBUFFERED=1 HOST=0.0.0.0
+# The number of visitors is here, if the blog counts them.
+ENV MYMI_STATE=/state
+RUN install --directory --owner=10001 --group=10001 /state
 # A number, because this user needs no name and no home.
 USER 10001:10001
 EXPOSE 8000

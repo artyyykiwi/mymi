@@ -39,6 +39,13 @@ _THIS_COMPUTER: Final = ("localhost", "127.0.0.1", "::1")
 _TEMPLATES: Final = pathlib.Path(__file__).parent / "templates"
 _OWN_TEMPLATES: Final = "templates"
 
+type Visitor = Callable[[], int | None]
+"""Returns the number of who looks at a page, if they have one."""
+
+
+def _nobody() -> None:
+    """Is the visitor of pages that show no number."""
+
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Listing[Item]:
@@ -196,36 +203,63 @@ class Site:
             ]
         )
 
-    def home(self, page: str, *, part: bool = False) -> str | None:
+    def home(
+        self, page: str, *, part: bool = False, visitor: Visitor = _nobody
+    ) -> str | None:
         """Returns a page of the newest posts, or nothing.
 
         Args:
             page: The number of the page, as it was asked for.
             part: Leaves out everything around the posts.
+            visitor: Returns the number to show at the bottom. It is
+                only called if the page has a place for it.
         """
         found = self._list(self._visible(), page, "/")
-        return self._list_page("home.html", found, part=part)
+        return self._list_page("home.html", found, part=part, visitor=visitor)
 
-    def topic(self, tag: str, page: str, *, part: bool = False) -> str | None:
+    def topic(
+        self,
+        tag: str,
+        page: str,
+        *,
+        part: bool = False,
+        visitor: Visitor = _nobody,
+    ) -> str | None:
         """Returns the posts about a topic, or nothing."""
         found = [post for post in self._visible() if tag in post.header.tags]
         listing = self._list(found, page, _topic(tag)) if found else None
-        return self._list_page("topic.html", listing, tag=tag, part=part)
+        return self._list_page(
+            "topic.html", listing, tag=tag, part=part, visitor=visitor
+        )
 
-    def find(self, query: str, page: str, *, part: bool = False) -> str | None:
+    def find(
+        self,
+        query: str,
+        page: str,
+        *,
+        part: bool = False,
+        visitor: Visitor = _nobody,
+    ) -> str | None:
         """Returns the posts with some words, or all without any."""
         query = _shorten(query)
         if not query:
             listing = self._list(self._visible(), page, "/search")
-            return self._list_page("search.html", listing, part=part)
+            return self._list_page(
+                "search.html", listing, part=part, visitor=visitor
+            )
         found = self.library.find(query, self.clock())
         listing = self._list(found, page, "/search", q=query)
         matches = self.library.mark(query, listing.items) if listing else []
         return self._list_page(
-            "search.html", listing, matches=matches, query=query, part=part
+            "search.html",
+            listing,
+            matches=matches,
+            query=query,
+            part=part,
+            visitor=visitor,
         )
 
-    def post(self, slug: str) -> str | None:
+    def post(self, slug: str, *, visitor: Visitor = _nobody) -> str | None:
         """Returns the page of a post, or nothing if there is none."""
         visible = self._visible()
         for index, post in enumerate(visible):
@@ -236,6 +270,7 @@ class Site:
                     "post.html",
                     post=post,
                     following=following if following != post else None,
+                    visitor=visitor,
                 )
         return None
 
@@ -375,6 +410,7 @@ class Site:
         listing: Listing[models.Post] | None,
         *,
         part: bool,
+        visitor: Visitor,
         **values: object,
     ) -> str | None:
         """Fills in one of the pages with posts, if there is one."""
@@ -387,6 +423,7 @@ class Site:
             listing=listing,
             topics=self._topics(),
             part=part,
+            visitor=visitor,
         )
 
     def _day(self, date: dt.datetime) -> str:
