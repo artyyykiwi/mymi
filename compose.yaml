@@ -5,8 +5,11 @@ services:
     image: mymi
     # Only this computer can reach it. A web server in front does HTTPS.
     ports: ["127.0.0.1:8000:8000"]
-    volumes: ["${BLOG:-./my-blog}:/blog:ro"]
+    # The number of visitors is in the second one, if the blog counts them.
+    volumes: ["${BLOG:-./my-blog}:/blog:ro", "state:/state"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+volumes:
+  state:

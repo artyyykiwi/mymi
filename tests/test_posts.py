@@ -3,6 +3,7 @@
 import dataclasses
 import datetime as dt
 import pathlib
+import re
 import textwrap
 import time
 
@@ -387,6 +388,82 @@ def test_links_point_to_the_right_address(
     assert f'<a href="{address}">x</a>' in post.document.html
 
 
+PARTS = """
+## one & *two*
+
+### a smaller one
+
+## <b>
+
+> ## in a quote
+
+- ## in a list
+
+## one & two
+"""
+
+
+def test_parts_lead_to_the_parts_next_to_them(tmp_path: pathlib.Path) -> None:
+    html = read_one(tmp_path, HEADER + PARTS).document.html
+    parts = re.findall(r'<header class="part">.*?</header>', html, re.DOTALL)
+    assert len(parts) == 3
+    first, second, third = parts
+    assert '<p class="place">1/3</p>\n<h2 id="one-two">one &amp;' in first
+    assert (
+        '<p class="switch"><a class="next" href="#b"'
+        ' aria-label="next part: &lt;b&gt;">&lt;b&gt;</a></p>'
+    ) in first
+    assert first.count("<a") == 2, "one of them is the link to the part"
+    assert '<p class="place">2/3</p>\n<h2 id="b">&lt;b&gt;' in second
+    assert (
+        '<p class="switch"><a href="#one-two"'
+        ' aria-label="previous part: one &amp; two">one &amp; two</a>'
+        '<a class="next" href="#one-two-2"'
+        ' aria-label="next part: one &amp; two">one &amp; two</a></p>'
+    ) in second
+    assert '<p class="place">3/3</p>\n<h2 id="one-two-2">' in third
+    assert 'aria-label="previous part: &lt;b&gt;">&lt;b&gt;</a></p>' in third
+
+
+def test_smaller_and_inner_headings_are_no_parts(
+    tmp_path: pathlib.Path,
+) -> None:
+    html = read_one(tmp_path, HEADER + PARTS).document.html
+    rest = re.sub(
+        r'<header class="part">.*?</header>', "", html, flags=re.DOTALL
+    )
+    for start in ('<h3 id="a-smaller-one">', '<h2 id="in-a-quote">'):
+        assert start in rest
+    assert '<h2 id="in-a-list">' in rest
+
+
+@pytest.mark.parametrize("text", ["## one", "## one\n\n> ## two", "### one"])
+def test_a_single_part_has_no_way_to_others(
+    tmp_path: pathlib.Path, text: str
+) -> None:
+    html = read_one(tmp_path, HEADER + text).document.html
+    assert 'id="one"' in html
+    assert "<header" not in html
+    assert 'class="switch"' not in html
+
+
+def test_feed_readers_get_plain_headings(tmp_path: pathlib.Path) -> None:
+    feed = read_one(tmp_path, HEADER + PARTS).document.feed
+    assert "&lt;b&gt;</h2>" in feed
+    for part in ("<header", "1/3", "switch", "anchor"):
+        assert part not in feed
+
+
+def test_code_has_a_caption_if_it_is_asked_for(tmp_path: pathlib.Path) -> None:
+    code = '```python title="a.py" caption="Fig 1. <b>"\nx = 1\n```'
+    document = read_one(tmp_path, HEADER + code).document
+    caption = '<p class="caption">Fig 1. &lt;b&gt;</p>'
+    assert f"</pre>\n{caption}\n</figure>" in document.html
+    assert f"</pre>\n{caption}" in document.feed
+    plain = read_one(tmp_path, f"{HEADER}```python\nx = 1\n```").document
+    assert "caption" not in plain.html.replace("figcaption", "")
+
+
 def test_feed_readers_get_full_addresses(tmp_path: pathlib.Path) -> None:
     (tmp_path / "static").mkdir()
     (tmp_path / "static/x.jpg").touch()
@@ -482,6 +559,19 @@ def test_everything_in_markdown_works(tmp_path: pathlib.Path) -> None:
     ):
         assert part in document.html
     assert 'print("hi")' in document.text
+
+
+def test_no_line_starts_with_the_comma_after_a_formula(
+    tmp_path: pathlib.Path,
+) -> None:
+    text = "With $a$, or $b$ c, ($d$)."
+    document = read_one(tmp_path, HEADER + text).document
+    assert document.html.count('<span class="with-signs">') == 2
+    assert "</span>,</span> or <span" in document.html
+    assert "</span> c, (<span" in document.html
+    assert "</span>).</span></p>" in document.html
+    assert "with-signs" not in document.feed
+    assert document.text == "With a, or b c, (d)."
 
 
 def test_formulas_are_typeset_on_the_server(tmp_path: pathlib.Path) -> None:

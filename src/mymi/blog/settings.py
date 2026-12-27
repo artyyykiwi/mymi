@@ -64,6 +64,8 @@ class Settings:
     """A file in `static/`. It exists."""
     avatar_alt: str = ""
     posts_per_page: int = 10
+    visitors: bool = False
+    """Whether every page tells visitors their number."""
 
     links: tuple[Link, ...] = ()
     redirects: Mapping[str, str] = dataclasses.field(default_factory=dict)
@@ -365,6 +367,7 @@ _CHECKS: Final[Mapping[str, Callable[[str, object], object]]] = {
     "avatar": _text,
     "avatar_alt": _text,
     "posts_per_page": _count,
+    "visitors": _switch,
     "links": _links,
     "redirects": _redirects,
     "custom_css": _text,

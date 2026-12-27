@@ -17,6 +17,7 @@ def _clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in (
         "HOST",
         "MYMI_ROOT",
+        "MYMI_STATE",
         "MYMI_THEME",
         "MYMI_URL",
         "PORT",

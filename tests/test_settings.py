@@ -23,6 +23,7 @@ intro = "I write Python."
 avatar = "me.jpg"
 avatar_alt = "a green scarf"
 posts_per_page = 5
+visitors = true
 custom_css = "css/mine.css"
 raw_html = true
 
@@ -68,6 +69,7 @@ def test_an_empty_file_gives_the_defaults(tmp_path: pathlib.Path) -> None:
         avatar="",
         avatar_alt="",
         posts_per_page=10,
+        visitors=False,
         links=(),
         redirects={},
         custom_css="",
@@ -93,6 +95,7 @@ def test_every_setting_can_be_read(tmp_path: pathlib.Path) -> None:
         avatar="me.jpg",
         avatar_alt="a green scarf",
         posts_per_page=5,
+        visitors=True,
         links=(
             settings.Link(title="github", url="https://github.com/artyyykiwi"),
             settings.Link(title="mail", url="mailto:me@example.com"),

@@ -12,6 +12,8 @@ and copy what you need.
 
 ## text
 
+Every heading with `##` starts a new topic, with links to the ones next to it.
+
 A sentence can have **bold** words, *italic* words, `code` and ~~a mistake~~. It can also have a footnote.[^1]
 
 > Every line of a quote starts with `>`.
@@ -127,9 +129,10 @@ graph LR
 
 ### a picture made of text
 
-Two square brackets on each side mark the part that matters. This is the plan of a post on a wide screen:
+Words get a colour by themselves, and two square brackets on each side mark the part that matters. This is the plan of a
+post on a wide screen:
 
-```ascii alt="The plan of a post. The date and the title are at the top, the headings are on the left, and the text is on the right"
+```ascii alt="The plan of a post. The date and the title are at the top, the headings are on the left, and the text is on the right" caption="Fig 1. The plan of a post."
 ┌──────────────────────────────────────────┐
 │ date                                     │
 │ title                                    │

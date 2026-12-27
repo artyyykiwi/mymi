@@ -2,7 +2,7 @@
 
 A blog is a folder: one file with settings, one Markdown file for every
 post, and your pictures. mymi turns that folder into a website. There is
-no database, and nothing is loaded from other sites.
+no database to look after, and nothing is loaded from other sites.
 
 ## Start
 
@@ -99,6 +99,20 @@ Visitors can't change it, and only the chosen theme is sent to them.
   </tr>
 </table>
 
+## Count your visitors
+
+With this line in `mymi.toml`, the bottom of every page says "you are
+visitor number: 42":
+
+```toml
+visitors = true
+```
+
+It is off by default, because it sets a cookie. The cookie holds only that
+number. mymi keeps the last number in the file `visitors.sqlite3`, in the
+folder of the blog or in the one that the variable `MYMI_STATE` names. The
+two ways below take care of that.
+
 ## Put it online
 
 Write the real address into `mymi.toml`, such as
@@ -109,7 +123,7 @@ the server itself, and need a web server in front that does HTTPS. With
 [deploy/Caddyfile](https://github.com/artyyykiwi/mymi/blob/main/deploy/Caddyfile) are enough.
 
 **With Docker.** The blog is attached from outside, and nothing in the
-container can be written to.
+container can be written to, except for the number of visitors.
 
 ```
 git clone https://github.com/artyyykiwi/mymi.git

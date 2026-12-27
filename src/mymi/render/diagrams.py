@@ -17,8 +17,8 @@ from mymi.render import fences
 
 _WIDE: Final = 90
 """More columns than this would be hard to read next to the headings."""
-_NARROW: Final = 44
-"""The columns of a phone."""
+_NARROW: Final = (44, 50, 56)
+"""Columns for phones. More make the letters smaller."""
 _SPEEDS: Final = range(1, 11)
 
 _CLASSES: Final = {
@@ -80,6 +80,16 @@ _HARMLESS: Final = ("Unsupported directive", "Direction inside")
 """Colours and such, which the theme decides."""
 
 _MARK: Final = re.compile(r"\[\[(.+?)\]\](?!\])")
+_COLOURED: Final = re.compile(
+    r"""
+    (?P<arrow> (?<!\S)[v^](?!\S) )
+    | (?P<number> \d+(?:[.,]\d+)* )
+    # Words. At the end of one, `_` is a line.
+    | (?P<box> WORD(?:[ ]WORD)* )
+    """.replace("WORD", r"[^\W\d_][^\W_]*(?:_+[^\W_]+)*"),
+    re.VERBOSE,
+)
+"""What has a colour in a picture, by the names of the CSS classes."""
 _CAPTION: Final = "> "
 _NEXT_FRAME: Final = "---"
 
@@ -99,16 +109,12 @@ def draw_mermaid(fence: fences.Fence) -> models.Drawing:
     Raises:
         errors.MistakeError: It can't be drawn, or not as it was meant.
     """
-    fence.allow("alt")
+    fence.allow("alt", "caption")
     _check_mermaid(fence.text)
     wide = _render(fence.text, _WIDE)
     pictures = [wide]
-    if wide.columns > _NARROW:
-        upright = _SIDEWAYS.sub(r"\1TB", fence.text, count=1)
-        narrow = min(
-            (_render(source, _NARROW) for source in (upright, fence.text)),
-            key=lambda picture: max(picture.columns, _NARROW),
-        )
+    if wide.columns > _NARROW[0]:
+        narrow = _render_narrow(fence.text, wide)
         if narrow.columns < wide.columns:
             pictures.append(narrow)
     alt = fence.options.get("alt", "a diagram")
@@ -121,9 +127,10 @@ def draw_mermaid(fence: fences.Fence) -> models.Drawing:
         html=(
             f'<figure class="drawing">\n{drawn}'
             "<details>\n<summary>show the mermaid source</summary>\n"
-            f"<pre><code>{source}</code></pre>\n</details>\n</figure>\n"
+            f"<pre><code>{source}</code></pre>\n</details>\n"
+            f"{_write_caption(fence)}</figure>\n"
         ),
-        feed=f"<pre>{html.escape(wide.text)}</pre>\n",
+        feed=f"<pre>{html.escape(wide.text)}</pre>\n{fence.caption()}",
     )
 
 
@@ -133,12 +140,15 @@ def draw_ascii(fence: fences.Fence) -> models.Drawing:
     Raises:
         errors.MistakeError: A `[[` or `]]` stands alone.
     """
-    fence.allow("alt")
+    fence.allow("alt", "caption")
     picture = _read_picture(_split_lines(fence.text), 1)
     alt = fence.options.get("alt", "a picture made of text")
     return models.Drawing(
-        html=f'<figure class="drawing">\n{_write(picture, alt)}</figure>\n',
-        feed=f"<pre>{html.escape(picture.text)}</pre>\n",
+        html=(
+            f'<figure class="drawing">\n{_write(picture, alt)}'
+            f"{_write_caption(fence)}</figure>\n"
+        ),
+        feed=f"<pre>{html.escape(picture.text)}</pre>\n{fence.caption()}",
     )
 
 
@@ -148,7 +158,7 @@ def draw_frames(fence: fences.Fence) -> models.Drawing:
     Raises:
         errors.MistakeError: An option or a frame is wrong.
     """
-    fence.allow("fps", "play", "step", "alt")
+    fence.allow("fps", "play", "step", "alt", "caption")
     frames = _split_frames(fence.text)
     alt = fence.options.get("alt", "an animation made of text")
     if "step" in fence.options:
@@ -170,6 +180,7 @@ def draw_frames(fence: fences.Fence) -> models.Drawing:
     # All frames get the size of the largest, so that nothing jumps.
     columns = max(picture.columns for picture, _ in frames)
     *_, (last, caption) = frames
+    longest = max((words for _, words in frames), key=len)
     drawn = "\n".join(
         f'<pre data-caption="{html.escape(words)}"'
         f"{'' if picture is last else ' hidden'}>{picture.html}</pre>"
@@ -180,14 +191,16 @@ def draw_frames(fence: fences.Fence) -> models.Drawing:
             f'<figure class="drawing" x-data="frames" {speed}>\n'
             f'<div class="frames" role="img" aria-label="{html.escape(alt)}"'
             f' style="--columns: {columns}">\n{drawn}\n</div>\n'
-            '<figcaption x-ref="caption" aria-live="polite">'
-            f"{html.escape(caption)}</figcaption>\n"
+            f'<figcaption>\n<div data-longest="{html.escape(longest)}">'
+            '<p x-ref="caption" aria-live="polite">'
+            f"{html.escape(caption)}</p></div>\n"
+            f"{fence.caption()}</figcaption>\n"
             f'<button type="button" x-bind="button" hidden>{button}</button>\n'
             "</figure>\n"
         ),
         feed=(
             f"<pre>{html.escape(last.text)}</pre>\n"
-            f"<p>{html.escape(caption)}</p>\n"
+            f"<p>{html.escape(caption)}</p>\n{fence.caption()}"
         ),
     )
 
@@ -206,6 +219,11 @@ def _write(picture: _Picture, alt: str, name: str = "") -> str:
         f'<pre{kind} role="img" aria-label="{html.escape(alt)}" '
         f'style="--columns: {picture.columns}">{picture.html}</pre>\n'
     )
+
+
+def _write_caption(fence: fences.Fence) -> str:
+    caption = fence.caption()
+    return f"<figcaption>\n{caption}</figcaption>\n" if caption else ""
 
 
 # Mermaid
@@ -343,6 +361,23 @@ def _find(source: str, words: list[str]) -> int:
     return source.count("\n", 0, place) + 1 if place >= 0 else 0
 
 
+def _render_narrow(source: str, wide: _Picture) -> _Picture:
+    """Draws a diagram for phones, if possible without cutting words."""
+    upright = _SIDEWAYS.sub(r"\1TB", source, count=1)
+    words = set(re.findall(r"\w+", wide.text))
+    choices = []
+    for columns in _NARROW:
+        pictures = [_render(text, columns) for text in (upright, source)]
+        # The first one wins if both fit.
+        pictures.sort(key=lambda picture: max(picture.columns, columns))
+        for picture in pictures:
+            is_whole = words <= set(re.findall(r"\w+", picture.text))
+            if is_whole and picture.columns <= columns:
+                return picture
+        choices += pictures
+    return choices[0]
+
+
 def _render(source: str, columns: int) -> _Picture:
     """Draws a diagram, in this many columns if that is possible."""
 
@@ -403,6 +438,17 @@ def _colour(text: str, style: str) -> str:
 # Pictures and animations
 
 
+def _colour_words(text: str) -> str:
+    """Gives words, numbers and arrowheads a colour, but not lines."""
+    parts = []
+    end = 0
+    for found in _COLOURED.finditer(text):
+        parts.append(html.escape(text[end : found.start()]))
+        parts.append(f'<span class="{found.lastgroup}">{found[0]}</span>')
+        end = found.end()
+    return "".join(parts) + html.escape(text[end:])
+
+
 def _read_picture(lines: list[str], first_line: int) -> _Picture:
     """Turns what is between `[[` and `]]` into marks."""
     while lines and not lines[-1].strip():
@@ -419,8 +465,10 @@ def _read_picture(lines: list[str], first_line: int) -> _Picture:
                     f"there is no {other} for this {alone}", number
                 )
         plain.append("".join(parts))
-        parts = [html.escape(part) for part in parts]
-        parts[1::2] = [f"<mark>{part}</mark>" for part in parts[1::2]]
+        parts[::2] = map(_colour_words, parts[::2])
+        parts[1::2] = [
+            f"<mark>{html.escape(part)}</mark>" for part in parts[1::2]
+        ]
         drawn.append("".join(parts))
     text = "\n".join(plain)
     if not text.strip():

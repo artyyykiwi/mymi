@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 import html
+import itertools
 import re
 from typing import Any, Final, Literal, Protocol
 import unicodedata
@@ -36,6 +37,10 @@ _FORMULAS: Final = (
     "math_inline_double",
 )
 """What the plugins for LaTeX call formulas."""
+_SIGNS: Final = ".,;:!?)"
+"""No line may start with these after a formula."""
+_LONG_FORMULA: Final = 30
+"""Letters of LaTeX. A long one has to break somewhere on a phone."""
 _ENVIRONMENT: Final = re.compile(r"[>\s]*\\begin\{([^}\s]*)\}")
 _ANCHOR: Final = re.compile(
     r"""<[^>]*?\s(?:id|name)\s*=\s*["']?([^"'\s>]+)""", re.IGNORECASE
@@ -130,6 +135,7 @@ class Markdown:
             self._formula,
         )
         reader.read(parsed)
+        _connect_parts(parsed)
         words = len(" ".join(reader.prose).split())
 
         def render(tokens: list[Token], env: _Env = env) -> str:
@@ -219,6 +225,7 @@ class _Reader:
             number += 1
             address = f"{name}-{number}"
         token.attrs["id"] = address
+        token.meta["name"] = text
         self.headings.append(
             models.Heading(level=int(token.tag[1]), id=address, text=text)
         )
@@ -298,6 +305,7 @@ class _Reader:
                 words.append(child.content)
                 if child.type == "text":
                     self._check_leftover(child.content, place)
+        _keep_signs(token.children or [])
         return "".join(words)
 
     def _check_leftover(self, text: str, place: "_Place") -> None:
@@ -393,11 +401,25 @@ class _Renderer(renderer.RendererHTML):
             f'<img src="{source}" alt="{words}"{_title(token)} loading="lazy">'
         )
 
+    def heading_open(
+        self,
+        tokens: Sequence[Token],
+        idx: int,
+        options: OptionsDict,
+        env: _Env,
+    ) -> str:
+        start = self.renderToken(tokens, idx, options, env)
+        place = tokens[idx].meta.get("place")
+        if not place or "address" in env:
+            return start
+        return f'<header class="part">\n<p class="place">{place}</p>\n{start}'
+
     def heading_close(
         self, tokens: Sequence[Token], idx: int, _: OptionsDict, env: _Env
     ) -> str:
         # Before the end of a heading come its text and its start.
-        address = tokens[idx - 2].attrs.get("id")
+        start = tokens[idx - 2]
+        address = start.attrs.get("id")
         link = ""
         if address and "address" not in env:
             name = html.escape(str(address))
@@ -405,7 +427,12 @@ class _Renderer(renderer.RendererHTML):
                 f' <a class="anchor" href="#{name}" '
                 'aria-label="link to this part">#</a>'
             )
-        return f"{link}</{tokens[idx].tag}>\n"
+        end = f"{link}</{tokens[idx].tag}>\n"
+        if "place" not in start.meta or "address" in env:
+            return end
+        return (
+            f'{end}<p class="switch">{start.meta["others"]}</p>\n</header>\n'
+        )
 
     def table_open(self, *_: object) -> str:
         return '<div class="table" tabindex="0"><table>\n'
@@ -424,6 +451,56 @@ class _Renderer(renderer.RendererHTML):
         return "</aside>\n"
 
 
+def _keep_signs(tokens: Sequence[Token]) -> None:
+    """Gives the comma after a formula to the formula."""
+    for formula, after in itertools.pairwise(tokens):
+        if (
+            formula.type == "math_inline"
+            and len(formula.content) < _LONG_FORMULA
+            and after.type == "text"
+        ):
+            rest = after.content.lstrip(_SIGNS)
+            formula.meta["signs"] = after.content.removesuffix(rest)
+            after.content = rest
+
+
+def _connect_parts(parsed: Sequence[Token]) -> None:
+    """Tells `##` headings their place, and which ones are beside."""
+    parts = [
+        token
+        for token in parsed
+        # One in a list or a quote doesn't start a new part of the post.
+        if token.type == "heading_open" and token.tag == "h2"
+        if not token.level
+    ]
+    if len(parts) == 1:
+        return
+    for number, part in enumerate(parts, start=1):
+        others = ""
+        if number > 1:
+            address, name = _describe_heading(parts[number - 2])
+            others += (
+                f'<a href="#{address}" aria-label="previous part: {name}">'
+                f"{name}</a>"
+            )
+        if number < len(parts):
+            address, name = _describe_heading(parts[number])
+            others += (
+                f'<a class="next" href="#{address}"'
+                f' aria-label="next part: {name}">{name}</a>'
+            )
+        part.meta["place"] = f"{number}/{len(parts)}"
+        part.meta["others"] = others
+
+
+def _describe_heading(token: Token) -> tuple[str, str]:
+    """Returns the address and the text of a heading, for HTML."""
+    address = str(token.attrs["id"])
+    # A link needs a text, even if the heading has none.
+    name = token.meta["name"].strip() or address
+    return html.escape(address), html.escape(name)
+
+
 def _write_drawing(
     _renderer: object,
     tokens: Sequence[Token],
@@ -433,7 +510,12 @@ def _write_drawing(
 ) -> str:
     """Writes what `_Reader` made of a code block or a formula."""
     drawing: models.Drawing = tokens[idx].meta["drawing"]
-    return drawing.feed if "address" in env else drawing.html
+    signs = html.escape(tokens[idx].meta.get("signs", ""))
+    if "address" in env:
+        return drawing.feed + signs
+    if signs:
+        return f'<span class="with-signs">{drawing.html}{signs}</span>'
+    return drawing.html
 
 
 def _expand(address: str, env: _Env) -> str:

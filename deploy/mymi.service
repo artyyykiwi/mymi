@@ -11,8 +11,11 @@ ExecStart=/opt/mymi/.venv/bin/mymi serve /srv/blog
 Restart=on-failure
 RestartSec=2
 
-# A user of its own, that may read the blog and write nothing.
+# A user of its own, that may read the blog. It can write only in
+# /var/lib/mymi, where the number of visitors is, if the blog counts them.
 DynamicUser=yes
+StateDirectory=mymi
+Environment=MYMI_STATE=%S/mymi
 ProtectSystem=strict
 ProtectHome=yes
 PrivateDevices=yes

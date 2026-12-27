@@ -49,5 +49,12 @@
   <main id="main_">
     {% block main %}{% endblock %}
   </main>
+  {# Pages about mistakes have no visitor, so they count nobody. #}
+  {% set number = visitor() if config.visitors and visitor is defined %}
+  {% if number %}
+  <footer class="bottom band">
+    <p>you are visitor number: <b>{{ number }}</b></p>
+  </footer>
+  {% endif %}
 </body>
 </html>

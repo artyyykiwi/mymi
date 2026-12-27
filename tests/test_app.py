@@ -515,6 +515,8 @@ def test_the_feed_has_whole_posts(blog: pathlib.Path) -> None:
         'title = "a & b"\nurl = "https://blog.example"\nauthor = "kim"',
         "utf-8",
     )
+    # The starter post is from today, but this one has to be the newest.
+    write(blog, "hello", "title: the first post\ndate: 2026-01-01")
     write(
         blog,
         "sums",

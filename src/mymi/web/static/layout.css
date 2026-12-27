@@ -384,7 +384,7 @@ a.topic:not(:hover) {
   margin-bottom: 40px;
 }
 
-.card :is(a, .date, .topic, .state, summary, figcaption) {
+.card :is(a, .date, .topic, .state, summary, figcaption, .caption) {
   color: inherit;
 }
 
@@ -478,12 +478,83 @@ a.topic:not(:hover) {
   line-height: 1.3;
 }
 
+.text :is(h2, h3) {
+  color: var(--heading);
+}
+
 .text h2 {
   font-size: 1.625em;
 }
 
 .text h3 {
   font-size: 1.25em;
+}
+
+/* A new part: its name in a box, and the ways to the parts next to it. */
+.text .part {
+  position: relative;
+  margin-block: 88px 32px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.text > .part:first-child {
+  margin-top: 0;
+}
+
+.text .part :is(h2, p) {
+  margin: 0;
+}
+
+/* A link to the heading shows the box around it too. */
+.part h2 {
+  scroll-margin-top: 80px;
+}
+
+/* The sign takes no space, so the name is exactly in the middle. */
+.part .anchor {
+  position: absolute;
+}
+
+.part p {
+  color: var(--quiet);
+  font-size: 0.875em;
+}
+
+.text .part .switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  justify-content: space-between;
+  margin-top: 12px;
+  line-height: 1.5;
+}
+
+.switch a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* The space before and after a sign never breaks, so no sign is alone. */
+.switch a::before {
+  content: "‹\A0";
+  content: "‹\A0" / "";
+}
+
+.switch .next {
+  margin-left: auto;
+  text-align: right;
+}
+
+.switch .next::before {
+  content: none;
+}
+
+.switch .next::after {
+  content: "\A0›";
+  content: "\A0›" / "";
 }
 
 .anchor {
@@ -590,6 +661,17 @@ pre {
   border: 1px solid var(--line);
 }
 
+/* What is in a figure, below it */
+.caption {
+  color: var(--text);
+  font-size: 0.875em;
+  text-align: center;
+}
+
+.text .code .caption {
+  margin-block: 12px 0;
+}
+
 /* Drawings made of characters. They shrink until they fit. */
 
 .drawing {
@@ -597,14 +679,22 @@ pre {
 }
 
 .drawing pre {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
   font-family: var(--mono);
   font-size: clamp(
     6px,
     100cqi / (var(--columns, 1) * var(--letter)),
     var(--drawing-size, 1em)
   );
-  font-variant-ligatures: none;
   line-height: 1.25;
+}
+
+/* Fira Code joins `----` to a line and `-->` to an arrow. They stay as wide
+   as they were. */
+.drawing:not(:has(details)) pre {
+  font-variant-ligatures: normal;
 }
 
 .drawing .narrow {
@@ -624,10 +714,14 @@ pre {
 /* Every frame is in the same place, so the page doesn't jump. */
 .frames {
   display: grid;
+  grid-template-columns: fit-content(100%);
+  justify-content: center;
 }
 
 .frames pre {
   grid-area: 1 / 1;
+  width: auto;
+  margin-inline: 0;
 }
 
 .frames pre[hidden] {
@@ -655,6 +749,10 @@ pre {
   color: var(--quiet);
 }
 
+.drawing .number {
+  color: var(--edge-words);
+}
+
 mark {
   background: var(--found-back);
   color: var(--found);
@@ -670,29 +768,73 @@ mark {
 }
 
 .drawing figcaption {
+  margin-top: 12px;
   color: var(--quiet);
+  text-align: center;
 }
 
-/* The button and the caption are below the drawing, next to each other. */
+.text .drawing figcaption p {
+  margin: 0;
+}
+
+.text .drawing div + .caption {
+  margin-top: 8px;
+}
+
+/* The longest text keeps its space free, so that nothing below moves when
+   the words change. */
+[data-longest] {
+  display: grid;
+}
+
+[data-longest] > p,
+[data-longest]::after {
+  grid-area: 1 / 1;
+}
+
+[data-longest]::after {
+  content: attr(data-longest);
+  content: attr(data-longest) / "";
+  visibility: hidden;
+}
+
+/* The source of a diagram is the last thing below it, and the quietest. */
+.drawing:has(> details) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.drawing > details {
+  --drawing-size: 14px;
+  order: 1;
+}
+
+.drawing summary {
+  margin: 8px auto 0;
+  color: var(--quiet);
+  font-size: 0.875em;
+}
+
+.card .drawing summary {
+  color: inherit;
+}
+
+/* The button is between the drawing and the words. So it stays where it is
+   when they change. */
 .drawing[x-data] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 20px;
-  align-items: center;
-}
-
-.drawing .frames {
-  flex-basis: 100%;
+  display: grid;
+  gap: 16px;
 }
 
 .drawing button {
   order: 1;
+  justify-self: center;
   font-weight: 600;
 }
 
-.drawing figcaption {
+.drawing[x-data] figcaption {
   order: 2;
-  flex: 1 1 200px;
+  margin-top: 0;
 }
 
 .card .drawing :is(span, .edge) {
@@ -703,15 +845,9 @@ mark {
   font-weight: 600;
 }
 
-/* In a post, the drawing of a card has the whole page for itself, and the
-   button is next to it. */
+/* In a post, the drawing of a card has the whole page for itself. */
 .card > .drawing {
   --drawing-size: 1.375em;
-  column-gap: 60px;
-}
-
-.card > .drawing .frames {
-  flex-basis: min(100%, var(--columns) * var(--letter) * var(--drawing-size));
 }
 
 summary {
@@ -764,6 +900,11 @@ details pre {
   overflow-x: auto;
 }
 
+/* A comma stays with its formula. */
+.with-signs {
+  white-space: nowrap;
+}
+
 /* Only a formula that is too wide can be scrolled. KaTeX puts 2px of
    nothing behind those with numbers, and they need room too. */
 .katex-display {
@@ -772,6 +913,7 @@ details pre {
 }
 
 table {
+  margin-inline: auto;
   border-collapse: collapse;
 }
 
@@ -803,6 +945,30 @@ hr {
 
 .end p {
   margin-block: 0 16px;
+}
+
+/* The bar at the bottom */
+
+body:has(.bottom) {
+  min-height: 100vh;
+}
+
+/* On a short page, it is still at the bottom of the window. */
+.bottom {
+  position: sticky;
+  top: 100vh;
+  padding-block: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--quiet);
+  text-align: center;
+}
+
+.bottom p {
+  margin: 0;
+}
+
+.bottom b {
+  color: var(--link);
 }
 
 /* Code colours */
@@ -863,5 +1029,68 @@ hr {
 
   .card {
     padding-block: 40px;
+  }
+}
+
+/* On paper: black on white, without what only works on a screen */
+
+@media print {
+  /* Twice, because it has to win over the colours of the theme. */
+  :root:root {
+    color-scheme: light;
+    --page: #FFF;
+    --text: #000;
+    --quiet: #555;
+    --line: #777;
+    --link: #000;
+    --heading: #000;
+    --date: #555;
+    --topic: #000;
+    --mistake: #A01020;
+    --code-word: #000;
+    --code-text: #333;
+    --code-number: #000;
+    --code-name: #000;
+    --box: #000;
+    --edge: #555;
+    --arrow: #000;
+    --edge-words: #000;
+    --active: #FFF;
+    --active-text: #000;
+    --card-text: #000;
+  }
+
+  :root:root,
+  :root:root :is(body, main, article, .card, .card *) {
+    background: none;
+    color: var(--text);
+  }
+
+  button,
+  .text button,
+  .text .part .switch,
+  .text .part::before,
+  .text .part::after,
+  .bottom,
+  .drawing > details {
+    display: none;
+  }
+
+  .drawing pre mark {
+    text-decoration: underline;
+  }
+
+  .code pre {
+    white-space: pre-wrap;
+  }
+
+  .part,
+  h3 {
+    break-after: avoid;
+  }
+
+  .drawing,
+  .part {
+    break-inside: avoid;
   }
 }

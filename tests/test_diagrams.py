@@ -144,9 +144,24 @@ def test_colours_inside_a_diagram_are_no_mistake() -> None:
     assert "Bot" in draw("mermaid", *lines)
 
 
+def test_no_word_is_cut_for_phones() -> None:
+    html = draw(
+        "mermaid",
+        "sequenceDiagram",
+        "consumer->>condition: wait()",
+        'producer->>producer: append("x")',
+        "producer->>condition: notify()",
+    )
+    assert measure(html, "narrow") < measure(html, "wide")
+    narrow = html.partition('<pre class="narrow"')[2].partition("</pre>")[0]
+    for word in ("consumer", "condition", "producer", "append(", "notify()"):
+        assert word in narrow
+
+
 def test_a_picture_marks_the_part_that_matters() -> None:
     html = draw('ascii alt="A cat"', r" /\_/\ ", "( [[o.o]] )", " > ^ <")
-    assert " /\\_/\\\n( <mark>o.o</mark> )\n &gt; ^ &lt;</pre>" in html
+    assert " /\\_/\\\n( <mark>o.o</mark> )\n" in html
+    assert ' &gt; <span class="arrow">^</span> &lt;</pre>' in html
     assert 'aria-label="A cat"' in html
     assert measure(html) == 7
 
@@ -155,12 +170,42 @@ def test_a_picture_marks_the_part_that_matters() -> None:
     ("line", "shown"),
     [
         ("[[[x]]]", "<mark>[x]</mark>"),
-        ("[[a]] [b] [[c]]", "<mark>a</mark> [b] <mark>c</mark>"),
+        ("[[a]] [ ] [[c]]", "<mark>a</mark> [ ] <mark>c</mark>"),
         ("[[<b>]]", "<mark>&lt;b&gt;</mark>"),
-        ("\tx", "    x"),
+        ("\t|", "    |"),
     ],
 )
 def test_marks_are_read_exactly(line: str, shown: str) -> None:
+    assert f">{shown}</pre>" in draw("ascii", line)
+
+
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [
+        (
+            "| get lock 12 |",
+            (
+                '| <span class="box">get lock</span>'
+                ' <span class="number">12</span> |'
+            ),
+        ),
+        ("4.7", '<span class="number">4.7</span>'),
+        # These stay in one piece, or the font can't join them.
+        ("+----+ <---->", "+----+ &lt;----&gt;"),
+        (
+            "| v ^",
+            '| <span class="arrow">v</span> <span class="arrow">^</span>',
+        ),
+        ("vs", '<span class="box">vs</span>'),
+        ("|__my_name2__|", '|__<span class="box">my_name2</span>__|'),
+        ("a&b", '<span class="box">a</span>&amp;<span class="box">b</span>'),
+        # What matters has the colour of the mark only.
+        ("[[try 1]]", "<mark>try 1</mark>"),
+    ],
+)
+def test_words_and_numbers_have_colours_but_lines_have_none(
+    line: str, shown: str
+) -> None:
     assert f">{shown}</pre>" in draw("ascii", line)
 
 
@@ -181,14 +226,16 @@ FRAMES = textwrap.dedent("""\
 def test_an_animation_shows_its_last_frame_first() -> None:
     html = draw('frames fps=3 play="send <x>"', FRAMES)
     first, last = re.findall("<pre.*?</pre>", html, re.DOTALL)
-    assert first == ('<pre data-caption="one" hidden><mark>a</mark>..</pre>')
+    assert first == '<pre data-caption="one" hidden><mark>a</mark>..</pre>'
     assert last == (
         '<pre data-caption="two &amp; &lt;b&gt; more">'
-        ".<mark>&lt;</mark>.wide</pre>"
+        '.<mark>&lt;</mark>.<span class="box">wide</span></pre>'
     )
     assert "--columns: 7" in html
     assert 'data-fps="3"' in html
-    assert ">two &amp; &lt;b&gt; more</figcaption>" in html
+    assert ">two &amp; &lt;b&gt; more</p></div>\n</figcaption>" in html
+    # Its space stays free, so that the page doesn't jump.
+    assert '<div data-longest="two &amp; &lt;b&gt; more">' in html
     assert "hidden>send &lt;x&gt;</button>" in html
 
 
@@ -197,6 +244,21 @@ def test_an_animation_can_go_step_by_step() -> None:
     assert "data-step" in html
     assert "data-fps" not in html
     assert ">next step</button>" in html
+
+
+@pytest.mark.parametrize(
+    ("kind", "text"),
+    [("ascii", "x"), ("frames", FRAMES), ("mermaid", "graph LR\na --> b")],
+)
+def test_a_drawing_has_a_caption_if_it_is_asked_for(
+    kind: str, text: str
+) -> None:
+    caption = '<p class="caption">Fig 1. &lt;b&gt;</p>\n'
+    fence = fences.parse(f'{kind} caption="Fig 1. <b>"', text)
+    drawing = diagrams.KINDS[kind](fence)
+    assert f"{caption}</figcaption>" in drawing.html
+    assert drawing.feed.endswith(caption)
+    assert 'class="caption"' not in draw(kind, text)
 
 
 def test_feed_readers_get_the_last_frame() -> None:

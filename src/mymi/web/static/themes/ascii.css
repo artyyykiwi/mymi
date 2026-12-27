@@ -11,6 +11,7 @@
   --link: #54DE96;
   --link-hover: #F6F3EB;
   --focus: #ECE25C;
+  --heading: #26AC6C;
   --date: #26AC6C;
   --topic: #E28CD4;
   --found: #ECE25C;
@@ -50,6 +51,106 @@ body {
 
 .topic::after {
   content: ":";
+}
+
+/* Text has the colours of a drawing: boxes and names are green, and numbers
+   and words between them are pink. */
+
+.text .part,
+.text .code pre:has(span) {
+  border-color: var(--box);
+}
+
+.text .part .place,
+.text .code figcaption span,
+.text strong,
+.text ol > li::marker {
+  color: var(--topic);
+}
+
+.text dt,
+.text th {
+  color: var(--box);
+  font-weight: 600;
+}
+
+.text ul > li::marker {
+  color: var(--arrow);
+}
+
+.text th {
+  border-color: var(--box);
+}
+
+.note {
+  border-color: var(--topic);
+}
+
+.note-warning,
+.note-caution {
+  border-color: var(--mistake);
+}
+
+/* What a program prints has no colours, and the line of a diagram that
+   waits: ┆ */
+
+.text .code pre:not(:has(span)) {
+  border-style: dashed;
+}
+
+.bottom {
+  border-color: var(--box);
+}
+
+.bottom b {
+  color: var(--code-number);
+}
+
+/* The box around a new part has corners like those of a drawing: + */
+
+.part {
+  --corner:
+    linear-gradient(var(--arrow) 0 0) 50% / 100% 1px no-repeat,
+    linear-gradient(var(--arrow) 0 0) 50% / 1px 100% no-repeat;
+}
+
+.part::before,
+.part::after,
+.switch::before,
+.switch::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  background: var(--corner);
+}
+
+.part::before,
+.part::after {
+  top: -6px;
+}
+
+.switch::before,
+.switch::after {
+  bottom: -6px;
+}
+
+.part::before,
+.switch::before {
+  left: -6px;
+}
+
+.part::after,
+.switch::after {
+  right: -6px;
+}
+
+/* What matters in a picture is red text. In an animation and on a card, it
+   has a background, because the eye has to find it quickly. */
+
+.text .drawing > pre mark {
+  background: none;
+  color: var(--mistake);
 }
 
 .card-mustard {

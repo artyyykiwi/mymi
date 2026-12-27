@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 import logging
 import pathlib
+import re
 import secrets
 from typing import Final
 
@@ -11,8 +12,16 @@ import watchfiles
 
 from mymi import errors
 from mymi.web import site
+from mymi.web import visitors
 
 _LOGGER: Final = logging.getLogger("mymi")
+FILTER: Final = watchfiles.DefaultFilter(
+    ignore_entity_patterns=(
+        *watchfiles.DefaultFilter.ignore_entity_patterns,
+        # It changes with every visitor, and there are files next to it.
+        f"^{re.escape(visitors.FILE_NAME)}",
+    )
+)
 
 
 class Workshop:
@@ -45,7 +54,9 @@ class Workshop:
         """Reads the blog again after every change, until `close`."""
         # It would mention every single change.
         logging.getLogger("watchfiles").setLevel(logging.WARNING)
-        async for _ in watchfiles.awatch(self._root, stop_event=self._closed):
+        async for _ in watchfiles.awatch(
+            self._root, watch_filter=FILTER, stop_event=self._closed
+        ):
             try:
                 self.blog = await asyncio.to_thread(self._read)
             except errors.BlogError as error:

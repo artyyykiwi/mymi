@@ -41,6 +41,9 @@ _TEXT: Final = re.compile(
     r"image/svg\+xml"
 )
 _GZIP: Final = re.compile(r"(gzip|\*)(?!\s*;\s*q=0(\.0*)?\s*(,|$))")
+ONLY_HEADERS: Final = "mymi.only_headers"
+"""Is in the scope of a request that wants no text."""
+
 _SMALL: Final = 500
 """Bytes that are not worth compressing."""
 
@@ -62,7 +65,7 @@ class Delivery:
         answer = _Answer(scope, send)
         if scope["method"] == "HEAD":
             # Routes only know GET. The answer keeps the text back.
-            inner: Any = {**scope, "method": "GET"}
+            inner: Any = {**scope, "method": "GET", ONLY_HEADERS: True}
             await self._app(inner, receive, answer.send)
         else:
             await self._app(scope, receive, answer.send)

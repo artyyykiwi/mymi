@@ -149,11 +149,12 @@ def _serve(options: argparse.Namespace) -> None:
     print(blog.report(), file=sys.stderr)
     if blog.has_errors:
         raise SystemExit(1)
+    application = app.create_app(blog)
     if workers == 1:
         # Without the number, uvicorn would read WEB_CONCURRENCY itself,
         # and stop if it is empty.
         uvicorn.run(
-            app.create_app(blog),
+            application,
             host=host,
             port=port,
             workers=1,

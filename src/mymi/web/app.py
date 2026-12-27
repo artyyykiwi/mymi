@@ -26,6 +26,7 @@ from mymi.web import assets
 from mymi.web import delivery
 from mymi.web import dev
 from mymi.web import site
+from mymi.web import visitors
 
 ROOT_VARIABLE: Final = "MYMI_ROOT"
 """The environment variable that names the folder of the blog."""
@@ -49,15 +50,16 @@ _Lifespan = Callable[
 ]
 _Page = Annotated[str, QueryParameter(name="page")]
 _Part = di.NamedDependency[bool]
+_Visit = di.NamedDependency[visitors.Visit]
 _Words = Annotated[str, QueryParameter(name="q")]
 
 
 @litestar.get("/", media_type=litestar.MediaType.HTML, sync_to_thread=False)
 def home(
-    blog: _Blog, *, part: _Part, page: _Page = "1"
+    blog: _Blog, visit: _Visit, *, part: _Part, page: _Page = "1"
 ) -> litestar.Response[str]:
     """Shows the newest posts."""
-    return _answer(blog.home(page, part=part))
+    return _answer(blog.home(page, part=part, visitor=visit.number), visit)
 
 
 @litestar.get(
@@ -66,25 +68,33 @@ def home(
     sync_to_thread=False,
 )
 def topic(
-    blog: _Blog, tag: FromPath[str], *, part: _Part, page: _Page = "1"
+    blog: _Blog,
+    visit: _Visit,
+    tag: FromPath[str],
+    *,
+    part: _Part,
+    page: _Page = "1",
 ) -> litestar.Response[str]:
     """Shows the posts about one topic."""
-    return _answer(blog.topic(tag, page, part=part))
+    found = blog.topic(tag, page, part=part, visitor=visit.number)
+    return _answer(found, visit)
 
 
 @litestar.get(
     "/search", media_type=litestar.MediaType.HTML, sync_to_thread=False
 )
-def search(
+def search(  # noqa: PLR0913 - Litestar fills them in.
     blog: _Blog,
     request: litestar_htmx.HTMXRequest,
+    visit: _Visit,
     *,
     part: _Part,
     words: _Words = "",
     page: _Page = "1",
 ) -> litestar.Response[str]:
     """Shows the posts with some words."""
-    answer = _answer(blog.find(words, page, part=part))
+    found = blog.find(words, page, part=part, visitor=visit.number)
+    answer = _answer(found, visit)
     if part and request.htmx.trigger == _SEARCH_FIELD:
         # A search is one step for the "back" button, and not many.
         before = request.headers.get("hx-current-url", "")
@@ -134,6 +144,7 @@ def picture(blog: _Blog, name: FromPath[str]) -> litestar.Response[bytes]:
 def post(
     blog: _Blog,
     request: litestar_htmx.HTMXRequest,
+    visit: _Visit,
     slug: FromPath[str],
 ) -> litestar.Response[str]:
     """Shows a post, or its Markdown to those who ask for it."""
@@ -148,11 +159,13 @@ def post(
             media_type=litestar.MediaType.TEXT,
             headers={"Vary": "Accept"},
         )
-    return litestar.Response(
-        _found(blog.post(slug)),
+    answer = litestar.Response(
+        _found(blog.post(slug, visitor=visit.number)),
         media_type=litestar.MediaType.HTML,
         headers={"Vary": "Accept"},
     )
+    visit.finish(answer)
+    return answer
 
 
 def _wants_part(request: litestar_htmx.HTMXRequest) -> bool:
@@ -160,13 +173,15 @@ def _wants_part(request: litestar_htmx.HTMXRequest) -> bool:
     return bool(request.htmx) and not request.htmx.history_restore_request
 
 
-def _answer(page: str | None) -> litestar.Response[str]:
+def _answer(page: str | None, visit: visitors.Visit) -> litestar.Response[str]:
     """Makes the answer for a page that htmx may ask for a part of."""
-    return litestar.Response(
+    answer = litestar.Response(
         _found(page),
         media_type=litestar.MediaType.HTML,
         headers={"Vary": "HX-Request, HX-History-Restore-Request"},
     )
+    visit.finish(answer)
+    return answer
 
 
 @litestar.get(
@@ -198,10 +213,12 @@ def create_app(blog: site.Site | None = None) -> types.ASGIApp:
 
     Raises:
         errors.BlogError: There is a mistake in the blog, or nothing
-            says where it is.
+            says where it is, or the number of visitors can't be saved.
     """
     found = blog or _read_blog()
-    return _create(lambda: found)
+    path = visitors.find_file(found.root, os.environ)
+    counter = visitors.Counter(path if found.config.visitors else None)
+    return _create(lambda: found, counter)
 
 
 def create_preview(workshop: dev.Workshop) -> types.ASGIApp:
@@ -219,13 +236,19 @@ def create_preview(workshop: dev.Workshop) -> types.ASGIApp:
             yield
             workshop.close()
 
+    # Who writes is no visitor, so this number is not saved.
     return _create(
-        lambda: workshop.blog, [changes], [watch], files=_ALWAYS_ASK
+        lambda: workshop.blog,
+        visitors.Counter(),
+        [changes],
+        [watch],
+        files=_ALWAYS_ASK,
     )
 
 
 def _create(
     get_blog: Callable[[], site.Site],
+    counter: visitors.Counter,
     handlers: Sequence[types.ControllerRouterHandler] = (),
     lifespan: Sequence[_Lifespan] = (),
     *,
@@ -235,6 +258,7 @@ def _create(
 
     Args:
         get_blog: Returns the blog as it is right now.
+        counter: Gives numbers to visitors.
         handlers: More routes.
         lifespan: What runs next to the application.
         files: How long browsers keep the pictures of the blog.
@@ -242,6 +266,12 @@ def _create(
 
     def provide_blog() -> site.Site:
         return get_blog()
+
+    def provide_visit(
+        request: litestar.Request[Any, Any, Any],
+    ) -> visitors.Visit:
+        secure = get_blog().config.url.startswith("https:")
+        return visitors.Visit(request, counter, secure=secure)
 
     def show_missing(
         request: litestar.Request[Any, Any, Any], _: Exception
@@ -311,9 +341,11 @@ def _create(
         dependencies={
             "blog": di.Provide(provide_blog, sync_to_thread=False),
             "part": di.Provide(_wants_part, sync_to_thread=False),
+            "visit": di.Provide(provide_visit, sync_to_thread=False),
         },
         exception_handlers={404: show_missing, Exception: show_broken},
         lifespan=lifespan,
+        on_shutdown=[counter.close],
         openapi_config=None,
     )
     return delivery.Delivery(application)
